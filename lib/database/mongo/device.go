@@ -45,11 +45,19 @@ func init() {
 		if err != nil {
 			return err
 		}
-		err = db.ensureIndex(collection, "devicenameindex", DeviceBson.Name, true, false) //to support faster sort
+		err = db.ensureIndex(collection, "devicenameindex", DeviceBson.Name, true, false)
 		if err != nil {
 			return err
 		}
-		err = db.ensureIndex(collection, "devicedisplaynameindex", DeviceBson.DisplayName, true, false) //to support faster sort
+		err = db.ensureIndex(collection, "devicedisplaynameindex", DeviceBson.DisplayName, true, false)
+		if err != nil {
+			return err
+		}
+		err = db.ensureIndex(collection, "devicenamesortindex", deviceNameSortKey, true, false) //to support faster sort
+		if err != nil {
+			return err
+		}
+		err = db.ensureIndex(collection, "devicedisplaynamesortindex", deviceDisplayNameSortKey, true, false) //to support faster sort
 		if err != nil {
 			return err
 		}
@@ -69,8 +77,62 @@ func init() {
 		if err != nil {
 			return err
 		}
+		err = migrateDeviceSortKeys(db, collection)
+		if err != nil {
+			return err
+		}
 		return nil
 	})
+}
+
+// deviceNameSortKey and deviceDisplayNameSortKey hold lower-cased copies of name and display_name, so that
+// sorting by those fields ignores case. A collation on the list query would do the same for the sort, but it
+// would also make the equality filters on ids, local ids and attributes case-insensitive.
+const deviceNameSortKey = "name_sort"
+const deviceDisplayNameSortKey = "display_name_sort"
+
+// deviceSortFields maps the sort fields of the device list to the stored key they are sorted by.
+var deviceSortFields = map[string]string{
+	DeviceBson.Name:        deviceNameSortKey,
+	DeviceBson.DisplayName: deviceDisplayNameSortKey,
+}
+
+type DeviceSortKeys struct {
+	NameSort        string `bson:"name_sort"`
+	DisplayNameSort string `bson:"display_name_sort"`
+}
+
+func getDeviceSortKeys(device model.DeviceWithConnectionState) DeviceSortKeys {
+	return DeviceSortKeys{
+		NameSort:        strings.ToLower(device.Name),
+		DisplayNameSort: strings.ToLower(device.DisplayName),
+	}
+}
+
+// migrateDeviceSortKeys sets the sort keys of devices stored before they existed. It runs after
+// migrateDisplayName, whose replace drops them again.
+func migrateDeviceSortKeys(db *Mongo, collection *mongo.Collection) error {
+	ctx, _ := getTimeoutContext()
+	cursor, err := collection.Find(ctx, bson.M{"$or": bson.A{
+		bson.M{deviceNameSortKey: bson.M{"$exists": false}},
+		bson.M{deviceDisplayNameSortKey: bson.M{"$exists": false}},
+	}})
+	if err != nil {
+		return err
+	}
+	defer cursor.Close(ctx)
+	for cursor.Next(ctx) {
+		var device model.DeviceWithConnectionState
+		err := cursor.Decode(&device)
+		if err != nil {
+			return err
+		}
+		_, err = collection.UpdateOne(ctx, bson.M{DeviceBson.Id: device.Id}, bson.M{"$set": getDeviceSortKeys(device)})
+		if err != nil {
+			return err
+		}
+	}
+	return cursor.Err()
 }
 
 func migrateDisplayName(db *Mongo, collection *mongo.Collection) error {
@@ -117,6 +179,7 @@ func (this *Mongo) GetDevice(ctx context.Context, id string) (device model.Devic
 
 type DeviceWithSyncInfo struct {
 	model.DeviceWithConnectionState `bson:",inline"`
+	DeviceSortKeys                  `bson:",inline"`
 	SyncInfo                        `bson:",inline"`
 }
 
@@ -168,6 +231,7 @@ func (this *Mongo) SetDevice(ctx context.Context, device model.DeviceWithConnect
 		beforeConnectionStateReplace(device.Id)
 		result, err := collection.ReplaceOne(ctx, filter, DeviceWithSyncInfo{
 			DeviceWithConnectionState: device,
+			DeviceSortKeys:            getDeviceSortKeys(device),
 			SyncInfo: SyncInfo{
 				SyncTodo:          true,
 				SyncDelete:        false,
@@ -311,6 +375,10 @@ func (this *Mongo) ListDevices(ctx context.Context, listOptions model.DeviceList
 	sortby := listOptions.SortBy
 	sortby = strings.TrimSuffix(sortby, ".asc")
 	sortby = strings.TrimSuffix(sortby, ".desc")
+
+	if key, ok := deviceSortFields[sortby]; ok {
+		sortby = key
+	}
 
 	direction := int32(1)
 	if strings.HasSuffix(listOptions.SortBy, ".desc") {
