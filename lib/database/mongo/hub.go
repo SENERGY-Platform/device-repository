@@ -252,7 +252,11 @@ func (this *Mongo) ListHubs(ctx context.Context, listOptions model.HubListOption
 	}
 	search := strings.TrimSpace(listOptions.Search)
 	if search != "" {
-		filter[HubBson.Name] = bson.M{"$regex": regexp.QuoteMeta(search), "$options": "i"}
+		escapedSearch := regexp.QuoteMeta(search)
+		filter["$or"] = []interface{}{
+			bson.M{HubBson.Name: bson.M{"$regex": escapedSearch, "$options": "i"}},
+			bson.M{HubBson.Id: bson.M{"$in": model.SearchIds(search, model.URN_HUB_PREFIX)}},
+		}
 	}
 	if listOptions.ConnectionState != nil {
 		filter[HubBson.ConnectionState] = listOptions.ConnectionState

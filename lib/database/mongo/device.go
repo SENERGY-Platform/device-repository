@@ -429,6 +429,8 @@ func (this *Mongo) ListDevices(ctx context.Context, listOptions model.DeviceList
 		orFilter := bson.M{"$or": []interface{}{
 			bson.M{DeviceBson.Name: bson.M{"$regex": escapedSearch, "$options": "i"}},
 			bson.M{DeviceBson.DisplayName: bson.M{"$regex": escapedSearch, "$options": "i"}},
+			bson.M{DeviceBson.LocalId: bson.M{"$regex": escapedSearch, "$options": "i"}},
+			bson.M{DeviceBson.Id: bson.M{"$in": model.SearchIds(search, model.URN_DEVICE_PREFIX)}},
 		}}
 		andFilter = append(andFilter, orFilter)
 	}

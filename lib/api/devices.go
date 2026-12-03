@@ -49,7 +49,7 @@ const DisplayNameAttributeOrigin = "shared"
 // @Security Bearer
 // @Param        limit query integer false "default 100, will be ignored if 'ids' is set"
 // @Param        offset query integer false "default 0, will be ignored if 'ids' is set"
-// @Param        search query string false "filter"
+// @Param        search query string false "matches name, display_name and local_id as case-insensitive substrings, and id exactly; a 22 character short id matches the id it stands for"
 // @Param        sort query string false "default name.asc"
 // @Param        ids query string false "filter; ignores limit/offset; comma-separated list"
 // @Param        local_ids query string false "in combination with owner; fills ids filter; comma-separated list"

@@ -72,7 +72,7 @@ func (db *DB) ListHubs(ctx context.Context, options model.HubListOptions, withTo
 			continue
 		}
 		if options.Search != "" && r != nil {
-			if !r.MatchString(hub.Name) {
+			if !r.MatchString(hub.Name) && !slices.Contains(model.SearchIds(options.Search, model.URN_HUB_PREFIX), hub.Id) {
 				continue
 			}
 		}

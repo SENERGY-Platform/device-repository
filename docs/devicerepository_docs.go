@@ -3201,7 +3201,7 @@ const docTemplatedevicerepository = `{
                     },
                     {
                         "type": "string",
-                        "description": "filter",
+                        "description": "matches name, display_name and local_id as case-insensitive substrings, and id exactly; a 22 character short id matches the id it stands for",
                         "name": "search",
                         "in": "query"
                     },
@@ -3926,7 +3926,7 @@ const docTemplatedevicerepository = `{
                     },
                     {
                         "type": "string",
-                        "description": "filter",
+                        "description": "matches name, display_name and local_id as case-insensitive substrings, and id exactly; a 22 character short id matches the id it stands for",
                         "name": "search",
                         "in": "query"
                     },
@@ -4128,7 +4128,7 @@ const docTemplatedevicerepository = `{
                     },
                     {
                         "type": "string",
-                        "description": "filter",
+                        "description": "matches name as a case-insensitive substring, and id exactly; a 22 character short id matches the id it stands for",
                         "name": "search",
                         "in": "query"
                     },
@@ -5375,7 +5375,7 @@ const docTemplatedevicerepository = `{
                     },
                     {
                         "type": "string",
-                        "description": "filter",
+                        "description": "matches name as a case-insensitive substring, and id exactly; a 22 character short id matches the id it stands for",
                         "name": "search",
                         "in": "query"
                     },

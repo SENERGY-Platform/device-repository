@@ -84,7 +84,7 @@ func (this *HubEndpoints) Get(config configuration.Config, router *http.ServeMux
 // @Security Bearer
 // @Param        limit query integer false "default 100, will be ignored if 'ids' is set"
 // @Param        offset query integer false "default 0, will be ignored if 'ids' is set"
-// @Param        search query string false "filter"
+// @Param        search query string false "matches name as a case-insensitive substring, and id exactly; a 22 character short id matches the id it stands for"
 // @Param        sort query string false "default name.asc"
 // @Param        ids query string false "filter; ignores limit/offset; comma-separated list"
 // @Param        connection-state query integer false "filter; valid values are 'online', 'offline' and an empty string for unknown states"

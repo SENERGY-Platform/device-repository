@@ -3226,7 +3226,8 @@ paths:
         in: query
         name: offset
         type: integer
-      - description: filter
+      - description: matches name, display_name and local_id as case-insensitive substrings,
+          and id exactly; a 22 character short id matches the id it stands for
         in: query
         name: search
         type: string
@@ -3670,7 +3671,8 @@ paths:
         in: query
         name: offset
         type: integer
-      - description: filter
+      - description: matches name, display_name and local_id as case-insensitive substrings,
+          and id exactly; a 22 character short id matches the id it stands for
         in: query
         name: search
         type: string
@@ -3810,7 +3812,8 @@ paths:
         in: query
         name: offset
         type: integer
-      - description: filter
+      - description: matches name as a case-insensitive substring, and id exactly;
+          a 22 character short id matches the id it stands for
         in: query
         name: search
         type: string
@@ -4703,7 +4706,8 @@ paths:
         in: query
         name: offset
         type: integer
-      - description: filter
+      - description: matches name as a case-insensitive substring, and id exactly;
+          a 22 character short id matches the id it stands for
         in: query
         name: search
         type: string

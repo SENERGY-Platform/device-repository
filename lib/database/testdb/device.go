@@ -84,7 +84,7 @@ func (db *DB) ListDevices(ctx context.Context, options model.DeviceListOptions, 
 			continue
 		}
 		if options.Search != "" && r != nil {
-			if !r.MatchString(device.Name) {
+			if !r.MatchString(device.Name) && !r.MatchString(device.DisplayName) && !r.MatchString(device.LocalId) && !slices.Contains(model.SearchIds(options.Search, model.URN_DEVICE_PREFIX), device.Id) {
 				continue
 			}
 		}
