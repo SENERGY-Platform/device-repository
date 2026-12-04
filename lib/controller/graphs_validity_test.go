@@ -643,3 +643,53 @@ func TestGraphProviderAddsADeviceToAGraphWithHistory(t *testing.T) {
 		})
 	}
 }
+
+// A graph moses mirrored names its locations without a resource type and has a history once a dated change was
+// written; a writer gives the locations their type afterwards, and moses, which keeps writing none, keeps it.
+func TestGraphLocationsGetTheirTypeAfterTheFact(t *testing.T) {
+	T := gTime("2020-06-01T00:00:00Z")
+	ctrl, _, _ := newGraphTestController(t)
+	ctx := context.Background()
+	stored := storeGraph(t, ctrl, models.Graph{
+		Nodes: []models.Node{{Id: "root"}, {Id: "P"}, dev("A", nil, T), dev("B", nil, nil)},
+		Edges: []models.Edge{
+			edgeV("e0", "P", "root", 100, nil, nil),
+			edgeV("e1", "A", "P", 100, nil, T),
+			edgeV("e2", "B", "P", 100, nil, nil),
+		},
+	})
+	typed := func(g models.Graph, resourceType string) models.Graph {
+		g.Nodes = slices.Clone(g.Nodes)
+		for i := range g.Nodes {
+			if g.Nodes[i].ResourceId == "" {
+				g.Nodes[i].ResourceType = resourceType
+			}
+		}
+		return g
+	}
+	now, err, code := ctrl.ReadGraph(ctx, permclient.InternalAdminToken, stored.Id)
+	expectCode(t, err, code, http.StatusOK)
+	_, err, code = ctrl.SetGraph(ctx, permclient.InternalAdminToken, typed(now, "dashboard-custom"))
+	expectCode(t, err, code, http.StatusOK)
+
+	check := func(t *testing.T) {
+		t.Helper()
+		versions, err, code := ctrl.ReadGraphVersions(ctx, permclient.InternalAdminToken, stored.Id)
+		expectCode(t, err, code, http.StatusOK)
+		for _, node := range versions.Nodes {
+			if node.ResourceId == "" && node.ResourceType != "dashboard-custom" {
+				t.Errorf("location %v is typed %q", node.Id, node.ResourceType)
+			}
+		}
+		if i := slices.IndexFunc(versions.Edges, func(e models.Edge) bool { return e.FromNodeId == "A" }); i < 0 || versions.Edges[i].ValidUntil == nil {
+			t.Errorf("the ended edge of A is gone: %#v", versions.Edges)
+		}
+	}
+	check(t)
+
+	now, err, code = ctrl.ReadGraph(ctx, permclient.InternalAdminToken, stored.Id)
+	expectCode(t, err, code, http.StatusOK)
+	_, err, code = ctrl.SetGraph(ctx, permclient.InternalAdminToken, typed(now, ""))
+	expectCode(t, err, code, http.StatusOK)
+	check(t)
+}

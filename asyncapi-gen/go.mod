@@ -10,7 +10,7 @@ require (
 require (
 	github.com/SENERGY-Platform/go-service-base/struct-logger v0.8.2 // indirect
 	github.com/SENERGY-Platform/mgw-cloud-proxy/cert-manager/lib v0.0.4 // indirect
-	github.com/SENERGY-Platform/models/go v0.0.0-20261124133222-4fa8ec1f8523 // indirect
+	github.com/SENERGY-Platform/models/go v0.0.0-20261204110717-6d84c3e8bbba // indirect
 	github.com/bytedance/gopkg v0.1.4 // indirect
 	github.com/bytedance/sonic v1.15.5 // indirect
 	github.com/bytedance/sonic/loader v0.5.3 // indirect

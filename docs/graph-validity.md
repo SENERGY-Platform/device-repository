@@ -55,6 +55,14 @@ An element is the same element in two versions by:
 - a node: its `id`. Node ids are unique over the whole document, so a node has one
   validity. `resource_type` and `resource_id` never change; a different resource is
   a different node, and a node that left and comes back is a new node with a new id.
+  The one exception is a location, a node with no `resource_id` that is neither a
+  device nor a thing: one without a type that is valid at the instant of the edit
+  takes the type a body names, over its whole validity in either mode, and a body
+  without a type keeps the stored one. A location that is not valid at that instant
+  is not in the body and keeps what it has. That is
+  how a graph moses mirrored, which writes its locations without a type, gets
+  `dashboard-custom` after the fact, and why moses' next save does not take it away.
+  Two different types are still a 400.
 - an edge: `from_node_id` and `to_node_id`. The versions of one edge are separate
   edges with their own `id`, which stays unique over the whole document; a new
   version gets a server-generated id. Versions of one edge do not overlap.
