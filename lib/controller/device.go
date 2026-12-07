@@ -136,6 +136,8 @@ func (this *Controller) ListExtendedDevices(ctx context.Context, token string, o
 			}
 		}
 	}
+	//normalized before the go-routines start, because they share deviceTypes and may only read it
+	setContentVariableAspectIdOnReadList(deviceTypes)
 
 	//pre allocate result slice. no append() use to preserve sort
 	resultSize := 0
@@ -316,6 +318,7 @@ func (this *Controller) ReadExtendedDevice(ctx context.Context, id string, token
 	ctx, _ = getTimeoutContext(ctx)
 	pureDtId, _ := idmodifier.SplitModifier(temp.DeviceTypeId)
 	dt, _, _ := this.db.GetDeviceType(ctx, pureDtId)
+	setContentVariableAspectIdOnRead(&dt)
 	result, err = this.extendDevice(ctx, token, temp, []models.DeviceType{dt}, fullDt)
 	if err != nil {
 		return result, err, http.StatusInternalServerError
@@ -349,6 +352,8 @@ func (this *Controller) readDevice(ctx context.Context, id string, addDefaultAtt
 	return device, nil, http.StatusOK
 }
 
+// extendDevice expects deviceTypes normalized by setContentVariableAspectIdOnRead and never writes to them,
+// because ListExtendedDevices calls it concurrently on one shared slice whose copies share their backing arrays.
 func (this *Controller) extendDevice(ctx context.Context, token string, device model.DeviceWithConnectionState, deviceTypes []models.DeviceType, fullDt bool) (result models.ExtendedDevice, err error) {
 	var dtp *models.DeviceType
 	deviceTypeName := ""
@@ -364,7 +369,6 @@ func (this *Controller) extendDevice(ctx context.Context, token string, device m
 				}
 			}
 			if fullDt {
-				setContentVariableAspectIdOnRead(&selectedDt)
 				dtp = &selectedDt
 			}
 			deviceTypeName = selectedDt.Name
@@ -449,6 +453,7 @@ func (this *Controller) ReadExtendedDeviceByLocalId(ctx context.Context, ownerId
 	}
 	pureDtId, _ := idmodifier.SplitModifier(device.DeviceTypeId)
 	dt, _, _ := this.db.GetDeviceType(ctx, pureDtId)
+	setContentVariableAspectIdOnRead(&dt)
 	result, err = this.extendDevice(ctx, token, device, []models.DeviceType{dt}, fullDt)
 	if err != nil {
 		return result, err, http.StatusInternalServerError
