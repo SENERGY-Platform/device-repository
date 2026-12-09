@@ -5626,6 +5626,11 @@ paths:
         in: query
         name: offset
         type: integer
+      - description: comma separated list of ids the result is restricted to; an empty
+          value matches nothing
+        in: query
+        name: ids
+        type: string
       produces:
       - application/json
       responses:
@@ -5662,6 +5667,11 @@ paths:
         in: query
         name: offset
         type: integer
+      - description: comma separated list of ids the result is restricted to; an empty
+          value matches nothing
+        in: query
+        name: ids
+        type: string
       produces:
       - application/json
       responses:
@@ -5698,6 +5708,11 @@ paths:
         in: query
         name: offset
         type: integer
+      - description: comma separated list of ids the result is restricted to; an empty
+          value matches nothing
+        in: query
+        name: ids
+        type: string
       produces:
       - application/json
       responses:
@@ -5734,6 +5749,11 @@ paths:
         in: query
         name: offset
         type: integer
+      - description: comma separated list of ids the result is restricted to; an empty
+          value matches nothing
+        in: query
+        name: ids
+        type: string
       produces:
       - application/json
       responses:
@@ -5770,6 +5790,11 @@ paths:
         in: query
         name: offset
         type: integer
+      - description: comma separated list of ids the result is restricted to; an empty
+          value matches nothing
+        in: query
+        name: ids
+        type: string
       produces:
       - application/json
       responses:
@@ -5806,6 +5831,11 @@ paths:
         in: query
         name: offset
         type: integer
+      - description: comma separated list of ids the result is restricted to; an empty
+          value matches nothing
+        in: query
+        name: ids
+        type: string
       produces:
       - application/json
       responses:
@@ -6222,6 +6252,11 @@ paths:
         in: query
         name: offset
         type: integer
+      - description: comma separated list of ids the result is restricted to; an empty
+          value matches nothing
+        in: query
+        name: ids
+        type: string
       produces:
       - application/json
       responses:
@@ -6328,6 +6363,11 @@ paths:
         in: query
         name: offset
         type: integer
+      - description: comma separated list of ids the result is restricted to; an empty
+          value matches nothing
+        in: query
+        name: ids
+        type: string
       produces:
       - application/json
       responses:
@@ -6433,6 +6473,11 @@ paths:
         in: query
         name: offset
         type: integer
+      - description: comma separated list of ids the result is restricted to; an empty
+          value matches nothing
+        in: query
+        name: ids
+        type: string
       produces:
       - application/json
       responses:
@@ -6538,6 +6583,11 @@ paths:
         in: query
         name: offset
         type: integer
+      - description: comma separated list of ids the result is restricted to; an empty
+          value matches nothing
+        in: query
+        name: ids
+        type: string
       produces:
       - application/json
       responses:
@@ -6643,6 +6693,11 @@ paths:
         in: query
         name: offset
         type: integer
+      - description: comma separated list of ids the result is restricted to; an empty
+          value matches nothing
+        in: query
+        name: ids
+        type: string
       produces:
       - application/json
       responses:
@@ -6749,6 +6804,11 @@ paths:
         in: query
         name: offset
         type: integer
+      - description: comma separated list of ids the result is restricted to; an empty
+          value matches nothing
+        in: query
+        name: ids
+        type: string
       produces:
       - application/json
       responses:

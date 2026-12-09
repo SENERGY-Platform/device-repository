@@ -6832,6 +6832,12 @@ const docTemplatedevicerepository = `{
                         "description": "offset to be used in combination with limit",
                         "name": "offset",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "comma separated list of ids the result is restricted to; an empty value matches nothing",
+                        "name": "ids",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -6888,6 +6894,12 @@ const docTemplatedevicerepository = `{
                         "type": "integer",
                         "description": "offset to be used in combination with limit",
                         "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "comma separated list of ids the result is restricted to; an empty value matches nothing",
+                        "name": "ids",
                         "in": "query"
                     }
                 ],
@@ -6946,6 +6958,12 @@ const docTemplatedevicerepository = `{
                         "description": "offset to be used in combination with limit",
                         "name": "offset",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "comma separated list of ids the result is restricted to; an empty value matches nothing",
+                        "name": "ids",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -7002,6 +7020,12 @@ const docTemplatedevicerepository = `{
                         "type": "integer",
                         "description": "offset to be used in combination with limit",
                         "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "comma separated list of ids the result is restricted to; an empty value matches nothing",
+                        "name": "ids",
                         "in": "query"
                     }
                 ],
@@ -7060,6 +7084,12 @@ const docTemplatedevicerepository = `{
                         "description": "offset to be used in combination with limit",
                         "name": "offset",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "comma separated list of ids the result is restricted to; an empty value matches nothing",
+                        "name": "ids",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -7116,6 +7146,12 @@ const docTemplatedevicerepository = `{
                         "type": "integer",
                         "description": "offset to be used in combination with limit",
                         "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "comma separated list of ids the result is restricted to; an empty value matches nothing",
+                        "name": "ids",
                         "in": "query"
                     }
                 ],
@@ -7774,6 +7810,12 @@ const docTemplatedevicerepository = `{
                         "description": "offset to be used in combination with limit",
                         "name": "offset",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "comma separated list of ids the result is restricted to; an empty value matches nothing",
+                        "name": "ids",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -7935,6 +7977,12 @@ const docTemplatedevicerepository = `{
                         "type": "integer",
                         "description": "offset to be used in combination with limit",
                         "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "comma separated list of ids the result is restricted to; an empty value matches nothing",
+                        "name": "ids",
                         "in": "query"
                     }
                 ],
@@ -8098,6 +8146,12 @@ const docTemplatedevicerepository = `{
                         "description": "offset to be used in combination with limit",
                         "name": "offset",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "comma separated list of ids the result is restricted to; an empty value matches nothing",
+                        "name": "ids",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -8259,6 +8313,12 @@ const docTemplatedevicerepository = `{
                         "type": "integer",
                         "description": "offset to be used in combination with limit",
                         "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "comma separated list of ids the result is restricted to; an empty value matches nothing",
+                        "name": "ids",
                         "in": "query"
                     }
                 ],
@@ -8422,6 +8482,12 @@ const docTemplatedevicerepository = `{
                         "description": "offset to be used in combination with limit",
                         "name": "offset",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "comma separated list of ids the result is restricted to; an empty value matches nothing",
+                        "name": "ids",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -8583,6 +8649,12 @@ const docTemplatedevicerepository = `{
                         "type": "integer",
                         "description": "offset to be used in combination with limit",
                         "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "comma separated list of ids the result is restricted to; an empty value matches nothing",
+                        "name": "ids",
                         "in": "query"
                     }
                 ],
