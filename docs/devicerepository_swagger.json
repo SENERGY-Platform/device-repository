@@ -6129,6 +6129,12 @@
                         "description": "allow none leaf aspect nodes in device-types",
                         "name": "allow_none_leaf_aspect_nodes_in_device_types",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "allow the placeholder '*' as sub content variable name of structures in device-types",
+                        "name": "allow_structure_wildcard_in_device_types",
+                        "in": "query"
                     }
                 ],
                 "responses": {

@@ -5178,6 +5178,11 @@ paths:
         in: query
         name: allow_none_leaf_aspect_nodes_in_device_types
         type: string
+      - description: allow the placeholder '*' as sub content variable name of structures
+          in device-types
+        in: query
+        name: allow_structure_wildcard_in_device_types
+        type: string
       produces:
       - application/json
       responses:

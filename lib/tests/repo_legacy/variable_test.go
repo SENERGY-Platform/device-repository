@@ -572,6 +572,56 @@ func TestVariableValidation(t *testing.T) {
 			},
 		},
 	}))
+
+	structWildcard := models.ContentVariable{
+		Id:   "root",
+		Name: "root",
+		Type: models.Structure,
+		SubContentVariables: []models.ContentVariable{
+			{Id: "v", Name: "*", Type: models.String},
+		},
+	}
+	t.Run("struct wildcard rejected by default", testValidateVariable(ctrl, true, structWildcard))
+	t.Run("struct wildcard allowed by option", func(t *testing.T) {
+		err, _ := ctrl.ValidateVariable(context.Background(), structWildcard, "json", model.ValidationOptions{AllowStructureWildcardInDeviceTypes: model.TruePtr})
+		if err != nil {
+			t.Error(err)
+		}
+	})
+	t.Run("struct wildcard rejected by explicit option", func(t *testing.T) {
+		f := false
+		err, _ := ctrl.ValidateVariable(context.Background(), structWildcard, "json", model.ValidationOptions{AllowStructureWildcardInDeviceTypes: &f})
+		if err == nil {
+			t.Error("expected error")
+		}
+	})
+	t.Run("struct wildcard after named sub variable rejected", testValidateVariable(ctrl, true, models.ContentVariable{
+		Id:   "root",
+		Name: "root",
+		Type: models.Structure,
+		SubContentVariables: []models.ContentVariable{
+			{Id: "a", Name: "a", Type: models.String},
+			{Id: "v", Name: "*", Type: models.String},
+		},
+	}))
+	t.Run("nested struct wildcard rejected", testValidateVariable(ctrl, true, models.ContentVariable{
+		Id:   "root",
+		Name: "root",
+		Type: models.List,
+		SubContentVariables: []models.ContentVariable{
+			{Id: "item", Name: "*", Type: models.Structure, SubContentVariables: []models.ContentVariable{
+				{Id: "v", Name: "*", Type: models.Float},
+			}},
+		},
+	}))
+	t.Run("list wildcard allowed", testValidateVariable(ctrl, false, models.ContentVariable{
+		Id:   "root",
+		Name: "root",
+		Type: models.List,
+		SubContentVariables: []models.ContentVariable{
+			{Id: "v", Name: "*", Type: models.String},
+		},
+	}))
 }
 
 func testValidateVariable(ctrl *controller.Controller, expectError bool, variable models.ContentVariable) func(t *testing.T) {

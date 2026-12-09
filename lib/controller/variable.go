@@ -25,6 +25,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/SENERGY-Platform/device-repository/v3/lib/configuration"
 	"github.com/SENERGY-Platform/device-repository/v3/lib/model"
 	"github.com/SENERGY-Platform/models/go/models"
 )
@@ -83,6 +84,18 @@ func (this *Controller) ValidateVariable(ctx context.Context, variable models.Co
 				return err, code
 			}
 		case models.Structure:
+			defaults := configuration.Config{}
+			if this != nil {
+				defaults = this.config
+			}
+			if !options.CheckAllowStructureWildcardInDeviceTypes(defaults) {
+				for _, sub := range variable.SubContentVariables {
+					if sub.Name == "*" {
+						return errors.New("structure " + variable.Name + " uses the placeholder '*' as sub content variable name; " +
+							"other platform components read it as a literal field name, not as a map of arbitrary keys"), http.StatusBadRequest
+					}
+				}
+			}
 			err, code = this.ValidateStructureSubVariables(ctx, variable.SubContentVariables, serialization, options)
 			if err != nil {
 				return err, code

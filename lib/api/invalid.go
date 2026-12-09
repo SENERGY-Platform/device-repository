@@ -48,6 +48,7 @@ type ValidationError struct {
 // @Param        offset query integer false "default 0"
 // @Param        sort query string false "default name.asc"
 // @Param        allow_none_leaf_aspect_nodes_in_device_types query string false "allow none leaf aspect nodes in device-types"
+// @Param        allow_structure_wildcard_in_device_types query string false "allow the placeholder '*' as sub content variable name of structures in device-types"
 // @Success      200 {array}  ValidationError
 // @Failure      400
 // @Failure      401

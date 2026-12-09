@@ -27,6 +27,7 @@ var TruePtr = &True
 
 type ValidationOptions struct {
 	AllowNoneLeafAspectNodesInDeviceTypes *bool
+	AllowStructureWildcardInDeviceTypes   *bool
 }
 
 func (this *ValidationOptions) CheckAllowNoneLeafAspectNodesInDeviceTypes(defaults configuration.Config) bool {
@@ -36,12 +37,23 @@ func (this *ValidationOptions) CheckAllowNoneLeafAspectNodesInDeviceTypes(defaul
 	return defaults.AllowNoneLeafAspectNodesInDeviceTypesDefault
 }
 
+func (this *ValidationOptions) CheckAllowStructureWildcardInDeviceTypes(defaults configuration.Config) bool {
+	if this != nil && this.AllowStructureWildcardInDeviceTypes != nil {
+		return *this.AllowStructureWildcardInDeviceTypes
+	}
+	return defaults.AllowStructureWildcardInDeviceTypesDefault
+}
+
 const allowNoneLeafAspectNodesInDeviceTypesQueryField string = "allow_none_leaf_aspect_nodes_in_device_types"
+const allowStructureWildcardInDeviceTypesQueryField string = "allow_structure_wildcard_in_device_types"
 
 func (this ValidationOptions) AsUrlValues() url.Values {
 	result := url.Values{}
 	if this.AllowNoneLeafAspectNodesInDeviceTypes != nil {
 		result.Set(allowNoneLeafAspectNodesInDeviceTypesQueryField, strconv.FormatBool(*this.AllowNoneLeafAspectNodesInDeviceTypes))
+	}
+	if this.AllowStructureWildcardInDeviceTypes != nil {
+		result.Set(allowStructureWildcardInDeviceTypesQueryField, strconv.FormatBool(*this.AllowStructureWildcardInDeviceTypes))
 	}
 	return result
 }
@@ -53,6 +65,13 @@ func LoadDeviceTypeValidationOptions(query url.Values) (result ValidationOptions
 			return result, err
 		}
 		result.AllowNoneLeafAspectNodesInDeviceTypes = &parsedVal
+	}
+	if val := query.Get(allowStructureWildcardInDeviceTypesQueryField); val != "" {
+		parsedVal, err := strconv.ParseBool(val)
+		if err != nil {
+			return result, err
+		}
+		result.AllowStructureWildcardInDeviceTypes = &parsedVal
 	}
 	return result, nil
 }
