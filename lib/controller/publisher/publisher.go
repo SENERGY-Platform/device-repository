@@ -147,6 +147,9 @@ func getProducer(ctx context.Context, broker string, topic string, logger *slog.
 		Compression: kafka.Snappy,
 		// the audit log reads these messages: a write counts only after the brokers have acknowledged it
 		RequiredAcks: kafka.RequireAll,
+		// messages carry the previous state next to the current one, which doubles large graphs;
+		// the kafka-go default of 1 MB would reject them, the topics accept about 10 MB
+		BatchBytes: 10 << 20,
 	}
 	go func() {
 		<-ctx.Done()
