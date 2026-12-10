@@ -18,58 +18,62 @@ package controller
 
 import "github.com/SENERGY-Platform/models/go/models"
 
+// Publisher sends the resource messages. audit says who triggered the change, previous is the state before it
+// (nil for new resources). A delete publishes the deleted resource as previous state.
 type Publisher interface {
-	PublishDevice(device models.Device) (err error)
-	PublishDeviceDelete(device models.Device) error
-	PublishDeviceDeletes(devices []models.Device) error
+	PublishDevice(element models.Device, audit *models.AuditInfo, previous *models.Device) (err error)
+	PublishDeviceDelete(old models.Device, audit *models.AuditInfo) error
+	PublishDeviceDeletes(olds []models.Device, audit *models.AuditInfo) error
 
-	PublishDeviceType(device models.DeviceType) (err error)
-	PublishDeviceTypeDelete(id string) error
-	PublishDeviceTypeDeletes(ids []string) error
+	PublishDeviceType(element models.DeviceType, audit *models.AuditInfo, previous *models.DeviceType) (err error)
+	PublishDeviceTypeDelete(old models.DeviceType, audit *models.AuditInfo) error
+	PublishDeviceTypeDeletes(olds []models.DeviceType, audit *models.AuditInfo) error
 
-	PublishDeviceGroup(dg models.DeviceGroup) (err error)
-	PublishDeviceGroupDelete(id string) error
-	PublishDeviceGroupDeletes(ids []string) error
+	PublishDeviceGroup(element models.DeviceGroup, audit *models.AuditInfo, previous *models.DeviceGroup) (err error)
+	PublishDeviceGroupDelete(old models.DeviceGroup, audit *models.AuditInfo) error
+	PublishDeviceGroupDeletes(olds []models.DeviceGroup, audit *models.AuditInfo) error
 
-	PublishProtocol(device models.Protocol) (err error)
-	PublishProtocolDelete(id string) error
-	PublishProtocolDeletes(ids []string) error
+	PublishProtocol(element models.Protocol, audit *models.AuditInfo, previous *models.Protocol) (err error)
+	PublishProtocolDelete(old models.Protocol, audit *models.AuditInfo) error
+	PublishProtocolDeletes(olds []models.Protocol, audit *models.AuditInfo) error
 
-	PublishHub(hub models.Hub) (err error)
-	PublishHubDelete(hub models.Hub) error
-	PublishHubDeletes(hubs []models.Hub) error
+	PublishHub(element models.Hub, audit *models.AuditInfo, previous *models.Hub) (err error)
+	PublishHubDelete(old models.Hub, audit *models.AuditInfo) error
+	PublishHubDeletes(olds []models.Hub, audit *models.AuditInfo) error
 
-	PublishConcept(concept models.Concept) (err error)
-	PublishConceptDelete(id string) error
-	PublishConceptDeletes(ids []string) error
+	PublishConcept(element models.Concept, audit *models.AuditInfo, previous *models.Concept) (err error)
+	PublishConceptDelete(old models.Concept, audit *models.AuditInfo) error
+	PublishConceptDeletes(olds []models.Concept, audit *models.AuditInfo) error
 
-	PublishCharacteristic(characteristic models.Characteristic) (err error)
-	PublishCharacteristicDelete(id string) error
-	PublishCharacteristicDeletes(ids []string) error
+	PublishCharacteristic(element models.Characteristic, audit *models.AuditInfo, previous *models.Characteristic) (err error)
+	PublishCharacteristicDelete(old models.Characteristic, audit *models.AuditInfo) error
+	PublishCharacteristicDeletes(olds []models.Characteristic, audit *models.AuditInfo) error
 
-	PublishAspect(device models.Aspect) (err error)
-	PublishAspectDelete(id string) error
-	PublishAspectDeletes(ids []string) error
-	PublishAspectClass(aspectClass models.AspectClass) (err error)
-	PublishAspectClassDelete(id string) error
-	PublishAspectClassDeletes(ids []string) error
+	PublishAspect(element models.Aspect, audit *models.AuditInfo, previous *models.Aspect) (err error)
+	PublishAspectDelete(old models.Aspect, audit *models.AuditInfo) error
+	PublishAspectDeletes(olds []models.Aspect, audit *models.AuditInfo) error
 
-	PublishFunction(device models.Function) (err error)
-	PublishFunctionDelete(id string) error
-	PublishFunctionDeletes(ids []string) error
+	PublishAspectClass(element models.AspectClass, audit *models.AuditInfo, previous *models.AspectClass) (err error)
+	PublishAspectClassDelete(old models.AspectClass, audit *models.AuditInfo) error
+	PublishAspectClassDeletes(olds []models.AspectClass, audit *models.AuditInfo) error
 
-	PublishDeviceClass(device models.DeviceClass) (err error)
-	PublishDeviceClassDelete(id string) error
-	PublishDeviceClassDeletes(ids []string) error
+	PublishFunction(element models.Function, audit *models.AuditInfo, previous *models.Function) (err error)
+	PublishFunctionDelete(old models.Function, audit *models.AuditInfo) error
+	PublishFunctionDeletes(olds []models.Function, audit *models.AuditInfo) error
 
-	PublishLocation(device models.Location) (err error)
-	PublishLocationDelete(id string) error
-	PublishLocationDeletes(ids []string) error
+	PublishDeviceClass(element models.DeviceClass, audit *models.AuditInfo, previous *models.DeviceClass) (err error)
+	PublishDeviceClassDelete(old models.DeviceClass, audit *models.AuditInfo) error
+	PublishDeviceClassDeletes(olds []models.DeviceClass, audit *models.AuditInfo) error
 
-	PublishGraph(graph models.Graph) (err error)
-	PublishGraphDelete(id string) error
-	PublishGraphDeletes(ids []string) error
-	PublishThing(thing models.Thing) (err error)
-	PublishThingDelete(id string) error
-	PublishThingDeletes(ids []string) error
+	PublishLocation(element models.Location, audit *models.AuditInfo, previous *models.Location) (err error)
+	PublishLocationDelete(old models.Location, audit *models.AuditInfo) error
+	PublishLocationDeletes(olds []models.Location, audit *models.AuditInfo) error
+
+	PublishGraph(element models.Graph, audit *models.AuditInfo, previous *models.Graph) (err error)
+	PublishGraphDelete(old models.Graph, audit *models.AuditInfo) error
+	PublishGraphDeletes(olds []models.Graph, audit *models.AuditInfo) error
+
+	PublishThing(element models.Thing, audit *models.AuditInfo, previous *models.Thing) (err error)
+	PublishThingDelete(old models.Thing, audit *models.AuditInfo) error
+	PublishThingDeletes(olds []models.Thing, audit *models.AuditInfo) error
 }

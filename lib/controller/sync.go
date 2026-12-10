@@ -47,21 +47,21 @@ func (this *Controller) StartSyncLoop(ctx context.Context, interval time.Duratio
 }
 
 func (this *Controller) Sync(ctx context.Context, lockduration time.Duration) (err error) {
-	err = errors.Join(err, this.db.RetryDeviceSync(lockduration, withContext(ctx, this.deleteDeviceSyncHandler), func(state model.DeviceWithConnectionState) error {
-		return this.setDeviceSyncHandler(ctx, model.DeviceWithConnectionState{}, state)
+	err = errors.Join(err, this.db.RetryDeviceSync(lockduration, withContext2(ctx, this.deleteDeviceSyncHandler), func(state model.DeviceWithConnectionState, syncAudit model.SyncAudit[model.DeviceWithConnectionState]) error {
+		return this.setDeviceSyncHandler(ctx, model.DeviceWithConnectionState{}, state, syncAudit)
 	}))
-	err = errors.Join(err, this.db.RetryAspectSync(lockduration, withContext(ctx, this.deleteAspectSyncHandler), withContext(ctx, this.setAspectSyncHandler)))
-	err = errors.Join(err, this.db.RetryCharacteristicSync(lockduration, withContext(ctx, this.deleteCharacteristicSyncHandler), withContext(ctx, this.setCharacteristicSyncHandler)))
-	err = errors.Join(err, this.db.RetryConceptSync(lockduration, withContext(ctx, this.deleteConceptSyncHandler), withContext(ctx, this.setConceptSyncHandler)))
-	err = errors.Join(err, this.db.RetryAspectClassSync(lockduration, withContext(ctx, this.deleteAspectClassSyncHandler), withContext(ctx, this.setAspectClassSyncHandler)))
-	err = errors.Join(err, this.db.RetryDeviceClassSync(lockduration, withContext(ctx, this.deleteDeviceClassSyncHandler), withContext(ctx, this.setDeviceClassSyncHandler)))
-	err = errors.Join(err, this.db.RetryDeviceGroupSync(lockduration, withContext(ctx, this.deleteDeviceGroupSyncHandler), withContext2(ctx, this.setDeviceGroupSyncHandler)))
-	err = errors.Join(err, this.db.RetryDeviceTypeSync(lockduration, withContext(ctx, this.deleteDeviceTypeSyncHandler), withContext(ctx, this.setDeviceTypeSyncHandler)))
-	err = errors.Join(err, this.db.RetryFunctionSync(lockduration, withContext(ctx, this.deleteFunctionSyncHandler), withContext(ctx, this.setFunctionSyncHandler)))
-	err = errors.Join(err, this.db.RetryGraphSync(lockduration, withContext(ctx, this.deleteGraphSyncHandler), withContext(ctx, this.setGraphSyncHandler)))
-	err = errors.Join(err, this.db.RetryThingSync(lockduration, withContext(ctx, this.deleteThingSyncHandler), withContext(ctx, this.setThingSyncHandler)))
-	err = errors.Join(err, this.db.RetryHubSync(lockduration, withContext(ctx, this.deleteHubSyncHandler), withContext(ctx, this.setHubSyncHandler)))
-	err = errors.Join(err, this.db.RetryLocationSync(lockduration, withContext(ctx, this.deleteLocationSyncHandler), withContext2(ctx, this.setLocationSyncHandler)))
-	err = errors.Join(err, this.db.RetryProtocolSync(lockduration, withContext(ctx, this.deleteProtocolSyncHandler), withContext(ctx, this.setProtocolSyncHandler)))
+	err = errors.Join(err, this.db.RetryAspectSync(lockduration, withContext2(ctx, this.deleteAspectSyncHandler), withContext2(ctx, this.setAspectSyncHandler)))
+	err = errors.Join(err, this.db.RetryCharacteristicSync(lockduration, withContext2(ctx, this.deleteCharacteristicSyncHandler), withContext2(ctx, this.setCharacteristicSyncHandler)))
+	err = errors.Join(err, this.db.RetryConceptSync(lockduration, withContext2(ctx, this.deleteConceptSyncHandler), withContext2(ctx, this.setConceptSyncHandler)))
+	err = errors.Join(err, this.db.RetryAspectClassSync(lockduration, withContext2(ctx, this.deleteAspectClassSyncHandler), withContext2(ctx, this.setAspectClassSyncHandler)))
+	err = errors.Join(err, this.db.RetryDeviceClassSync(lockduration, withContext2(ctx, this.deleteDeviceClassSyncHandler), withContext2(ctx, this.setDeviceClassSyncHandler)))
+	err = errors.Join(err, this.db.RetryDeviceGroupSync(lockduration, withContext2(ctx, this.deleteDeviceGroupSyncHandler), withContext3(ctx, this.setDeviceGroupSyncHandler)))
+	err = errors.Join(err, this.db.RetryDeviceTypeSync(lockduration, withContext2(ctx, this.deleteDeviceTypeSyncHandler), withContext2(ctx, this.setDeviceTypeSyncHandler)))
+	err = errors.Join(err, this.db.RetryFunctionSync(lockduration, withContext2(ctx, this.deleteFunctionSyncHandler), withContext2(ctx, this.setFunctionSyncHandler)))
+	err = errors.Join(err, this.db.RetryGraphSync(lockduration, withContext2(ctx, this.deleteGraphSyncHandler), withContext2(ctx, this.setGraphSyncHandler)))
+	err = errors.Join(err, this.db.RetryThingSync(lockduration, withContext2(ctx, this.deleteThingSyncHandler), withContext2(ctx, this.setThingSyncHandler)))
+	err = errors.Join(err, this.db.RetryHubSync(lockduration, withContext2(ctx, this.deleteHubSyncHandler), withContext2(ctx, this.setHubSyncHandler)))
+	err = errors.Join(err, this.db.RetryLocationSync(lockduration, withContext2(ctx, this.deleteLocationSyncHandler), withContext3(ctx, this.setLocationSyncHandler)))
+	err = errors.Join(err, this.db.RetryProtocolSync(lockduration, withContext2(ctx, this.deleteProtocolSyncHandler), withContext2(ctx, this.setProtocolSyncHandler)))
 	return err
 }

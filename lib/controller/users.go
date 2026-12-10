@@ -30,6 +30,7 @@ import (
 )
 
 func (this *Controller) DeleteUser(ctx context.Context, adminToken string, userId string) (err error, errCode int) {
+	ctx = this.withAudit(ctx, adminToken)
 	jwtToken, err := jwt.Parse(adminToken)
 	if err != nil {
 		return err, http.StatusInternalServerError

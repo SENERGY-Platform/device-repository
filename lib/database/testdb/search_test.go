@@ -36,7 +36,9 @@ func TestSearchMatchesLocalIdsAndIds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = db.SetDevice(ctx, model.DeviceWithConnectionState{Device: models.Device{Id: deviceId, LocalId: "tamota_DF4842_", Name: "Steckdose"}, DisplayName: "Küche"}, func(_, _ model.DeviceWithConnectionState) error { return nil })
+	err = db.SetDevice(ctx, model.DeviceWithConnectionState{Device: models.Device{Id: deviceId, LocalId: "tamota_DF4842_", Name: "Steckdose"}, DisplayName: "Küche"}, func(_, _ model.DeviceWithConnectionState, _ model.SyncAudit[model.DeviceWithConnectionState]) error {
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +47,7 @@ func TestSearchMatchesLocalIdsAndIds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = db.SetHub(ctx, model.HubWithConnectionState{Hub: models.Hub{Id: hubId, Name: "Gateway", DeviceLocalIds: []string{"tamota_DF4842_"}}}, func(model.HubWithConnectionState) error { return nil })
+	err = db.SetHub(ctx, model.HubWithConnectionState{Hub: models.Hub{Id: hubId, Name: "Gateway", DeviceLocalIds: []string{"tamota_DF4842_"}}}, func(model.HubWithConnectionState, model.SyncAudit[model.HubWithConnectionState]) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}

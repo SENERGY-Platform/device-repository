@@ -54,17 +54,17 @@ func (this *Mongo) conceptCollection() *mongo.Collection {
 	return this.client.Database(this.config.MongoDatabase).Collection(this.config.MongoConceptCollection)
 }
 
-func (this *Mongo) SetConcept(ctx context.Context, concept models.Concept, syncHandler func(models.Concept) error) error {
+func (this *Mongo) SetConcept(ctx context.Context, concept models.Concept, syncHandler func(models.Concept, model.SyncAudit[models.Concept]) error) error {
 	timestamp := time.Now().Unix()
 	collection := this.conceptCollection()
-	_, err := this.conceptCollection().ReplaceOne(ctx, bson.M{ConceptBson.Id: concept.Id}, ConceptWithSyncInfo{
+	before, _, token, err := replaceWithAudit(ctx, this.conceptCollection(), bson.M{ConceptBson.Id: concept.Id}, ConceptWithSyncInfo{
 		Concept: concept,
 		SyncInfo: SyncInfo{
 			SyncTodo:          true,
 			SyncDelete:        false,
 			SyncUnixTimestamp: timestamp,
 		},
-	}, options.Replace().SetUpsert(true))
+	}, true)
 	if err != nil {
 		return err
 	}
@@ -72,12 +72,12 @@ func (this *Mongo) SetConcept(ctx context.Context, concept models.Concept, syncH
 	if err != nil {
 		return err
 	}
-	err = syncHandler(concept)
+	err = syncHandler(concept, syncAuditOfWrite[models.Concept](model.AuditInfoFromContext(ctx), before))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetConcept::syncHandler %v, will be retried later\n", err))
 		return nil
 	}
-	err = this.setSynced(ctx, collection, ConceptBson.Id, concept.Id, timestamp)
+	err = this.setSynced(ctx, collection, ConceptBson.Id, concept.Id, timestamp, token)
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetConcept::setSynced %v, will be retried later\n", err))
 		return nil
@@ -85,7 +85,7 @@ func (this *Mongo) SetConcept(ctx context.Context, concept models.Concept, syncH
 	return nil
 }
 
-func (this *Mongo) RemoveConcept(ctx context.Context, id string, syncDeleteHandler func(models.Concept) error) error {
+func (this *Mongo) RemoveConcept(ctx context.Context, id string, syncDeleteHandler func(models.Concept, model.SyncAudit[models.Concept]) error) error {
 	old, exists, err := this.GetConceptWithoutCharacteristics(ctx, id)
 	if err != nil {
 		return err
@@ -102,7 +102,7 @@ func (this *Mongo) RemoveConcept(ctx context.Context, id string, syncDeleteHandl
 	if err != nil {
 		return err
 	}
-	err = syncDeleteHandler(old)
+	err = syncDeleteHandler(old, syncAuditOfRemove(ctx, old))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in RemoveConcept::syncDeleteHandler %v, will be retried later\n", err))
 		return nil
@@ -120,7 +120,7 @@ type ConceptWithSyncInfo struct {
 	SyncInfo       `bson:",inline"`
 }
 
-func (this *Mongo) RetryConceptSync(lockduration time.Duration, syncDeleteHandler func(models.Concept) error, syncHandler func(models.Concept) error) error {
+func (this *Mongo) RetryConceptSync(lockduration time.Duration, syncDeleteHandler func(models.Concept, model.SyncAudit[models.Concept]) error, syncHandler func(models.Concept, model.SyncAudit[models.Concept]) error) error {
 	collection := this.conceptCollection()
 	jobs, err := FetchSyncJobs[ConceptWithSyncInfo](collection, lockduration, FetchSyncJobsDefaultBatchSize)
 	if err != nil {
@@ -128,7 +128,7 @@ func (this *Mongo) RetryConceptSync(lockduration time.Duration, syncDeleteHandle
 	}
 	for _, job := range jobs {
 		if job.SyncDelete {
-			err = syncDeleteHandler(job.Concept)
+			err = syncDeleteHandler(job.Concept, syncAuditOfDelete(job.SyncAudit, job.Concept))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryConceptSync::syncDeleteHandler %v, will be retried later\n", err))
 				continue
@@ -147,7 +147,7 @@ func (this *Mongo) RetryConceptSync(lockduration time.Duration, syncDeleteHandle
 				continue
 			}
 		} else if job.SyncTodo {
-			err = syncHandler(job.Concept)
+			err = syncHandler(job.Concept, syncAuditOfSet[models.Concept](job.SyncAudit))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryConceptSync::syncHandler %v, will be retried later\n", err))
 				continue
@@ -160,7 +160,7 @@ func (this *Mongo) RetryConceptSync(lockduration time.Duration, syncDeleteHandle
 				continue
 			}
 			ctx, _ := getTimeoutContext()
-			err = this.setSynced(ctx, collection, ConceptBson.Id, job.Id, job.SyncUnixTimestamp)
+			err = this.setSynced(ctx, collection, ConceptBson.Id, job.Id, job.SyncUnixTimestamp, job.SyncToken)
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryConceptSync::setSynced %v, will be retried later\n", err))
 				continue
@@ -287,7 +287,7 @@ func (this *Mongo) GetConceptWithoutCharacteristics(ctx context.Context, id stri
 }
 
 // RemoveConcepts is the batch variant of the single remove method, see removeMany.
-func (this *Mongo) RemoveConcepts(ctx context.Context, ids []string, syncDeleteHandler func([]models.Concept) error) error {
+func (this *Mongo) RemoveConcepts(ctx context.Context, ids []string, syncDeleteHandler func([]models.Concept, *models.AuditInfo) error) error {
 	return removeMany(ctx, this.config.GetLogger(), "RemoveConcepts", this.conceptCollection(), ConceptBson.Id, ids,
 		func([]models.Concept, []string) error {
 			return this.setLastUpdateTimestampForOwners(ctx, this.config.MongoConceptCollection, []string{""})

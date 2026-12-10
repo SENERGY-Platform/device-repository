@@ -133,17 +133,17 @@ type FunctionWithSyncInfo struct {
 	SyncInfo        `bson:",inline"`
 }
 
-func (this *Mongo) SetFunction(ctx context.Context, function models.Function, syncHandler func(models.Function) error) (err error) {
+func (this *Mongo) SetFunction(ctx context.Context, function models.Function, syncHandler func(models.Function, model.SyncAudit[models.Function]) error) (err error) {
 	timestamp := time.Now().Unix()
 	collection := this.functionCollection()
-	_, err = this.functionCollection().ReplaceOne(ctx, bson.M{FunctionBson.Id: function.Id}, FunctionWithSyncInfo{
+	before, _, token, err := replaceWithAudit(ctx, this.functionCollection(), bson.M{FunctionBson.Id: function.Id}, FunctionWithSyncInfo{
 		Function: function,
 		SyncInfo: SyncInfo{
 			SyncTodo:          true,
 			SyncDelete:        false,
 			SyncUnixTimestamp: timestamp,
 		},
-	}, options.Replace().SetUpsert(true))
+	}, true)
 	if err != nil {
 		return err
 	}
@@ -151,12 +151,12 @@ func (this *Mongo) SetFunction(ctx context.Context, function models.Function, sy
 	if err != nil {
 		return err
 	}
-	err = syncHandler(function)
+	err = syncHandler(function, syncAuditOfWrite[models.Function](model.AuditInfoFromContext(ctx), before))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetFunction::syncHandler %v, will be retried later\n", err))
 		return nil
 	}
-	err = this.setSynced(ctx, collection, FunctionBson.Id, function.Id, timestamp)
+	err = this.setSynced(ctx, collection, FunctionBson.Id, function.Id, timestamp, token)
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetFunction::setSynced %v, will be retried later\n", err))
 		return nil
@@ -164,7 +164,7 @@ func (this *Mongo) SetFunction(ctx context.Context, function models.Function, sy
 	return nil
 }
 
-func (this *Mongo) RemoveFunction(ctx context.Context, id string, syncDeleteHandler func(models.Function) error) error {
+func (this *Mongo) RemoveFunction(ctx context.Context, id string, syncDeleteHandler func(models.Function, model.SyncAudit[models.Function]) error) error {
 	old, exists, err := this.GetFunction(ctx, id)
 	if err != nil {
 		return err
@@ -181,7 +181,7 @@ func (this *Mongo) RemoveFunction(ctx context.Context, id string, syncDeleteHand
 	if err != nil {
 		return err
 	}
-	err = syncDeleteHandler(old)
+	err = syncDeleteHandler(old, syncAuditOfRemove(ctx, old))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in RemoveFunction::syncDeleteHandler %v, will be retried later\n", err))
 		return nil
@@ -194,7 +194,7 @@ func (this *Mongo) RemoveFunction(ctx context.Context, id string, syncDeleteHand
 	return nil
 }
 
-func (this *Mongo) RetryFunctionSync(lockduration time.Duration, syncDeleteHandler func(models.Function) error, syncHandler func(models.Function) error) error {
+func (this *Mongo) RetryFunctionSync(lockduration time.Duration, syncDeleteHandler func(models.Function, model.SyncAudit[models.Function]) error, syncHandler func(models.Function, model.SyncAudit[models.Function]) error) error {
 	collection := this.functionCollection()
 	jobs, err := FetchSyncJobs[FunctionWithSyncInfo](collection, lockduration, FetchSyncJobsDefaultBatchSize)
 	if err != nil {
@@ -202,7 +202,7 @@ func (this *Mongo) RetryFunctionSync(lockduration time.Duration, syncDeleteHandl
 	}
 	for _, job := range jobs {
 		if job.SyncDelete {
-			err = syncDeleteHandler(job.Function)
+			err = syncDeleteHandler(job.Function, syncAuditOfDelete(job.SyncAudit, job.Function))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryFunctionSync::syncDeleteHandler %v, will be retried later\n", err))
 				continue
@@ -221,7 +221,7 @@ func (this *Mongo) RetryFunctionSync(lockduration time.Duration, syncDeleteHandl
 				continue
 			}
 		} else if job.SyncTodo {
-			err = syncHandler(job.Function)
+			err = syncHandler(job.Function, syncAuditOfSet[models.Function](job.SyncAudit))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryFunctionSync::syncHandler %v, will be retried later\n", err))
 				continue
@@ -234,7 +234,7 @@ func (this *Mongo) RetryFunctionSync(lockduration time.Duration, syncDeleteHandl
 				continue
 			}
 			ctx, _ := getTimeoutContext()
-			err = this.setSynced(ctx, collection, FunctionBson.Id, job.Id, job.SyncUnixTimestamp)
+			err = this.setSynced(ctx, collection, FunctionBson.Id, job.Id, job.SyncUnixTimestamp, job.SyncToken)
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryFunctionSync::setSynced %v, will be retried later\n", err))
 				continue
@@ -390,7 +390,7 @@ func (this *Mongo) ConceptIsUsed(ctx context.Context, id string) (result bool, w
 }
 
 // RemoveFunctions is the batch variant of the single remove method, see removeMany.
-func (this *Mongo) RemoveFunctions(ctx context.Context, ids []string, syncDeleteHandler func([]models.Function) error) error {
+func (this *Mongo) RemoveFunctions(ctx context.Context, ids []string, syncDeleteHandler func([]models.Function, *models.AuditInfo) error) error {
 	return removeMany(ctx, this.config.GetLogger(), "RemoveFunctions", this.functionCollection(), FunctionBson.Id, ids,
 		func([]models.Function, []string) error {
 			return this.setLastUpdateTimestampForOwners(ctx, this.config.MongoFunctionCollection, []string{""})

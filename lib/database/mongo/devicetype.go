@@ -336,17 +336,17 @@ type DeviceTypeWithSyncInfo struct {
 	SyncInfo          `bson:",inline"`
 }
 
-func (this *Mongo) SetDeviceType(ctx context.Context, deviceType models.DeviceType, syncHandler func(models.DeviceType) error) error {
+func (this *Mongo) SetDeviceType(ctx context.Context, deviceType models.DeviceType, syncHandler func(models.DeviceType, model.SyncAudit[models.DeviceType]) error) error {
 	timestamp := time.Now().Unix()
 	collection := this.deviceTypeCollection()
-	_, err := this.deviceTypeCollection().ReplaceOne(ctx, bson.M{DeviceTypeBson.Id: deviceType.Id}, DeviceTypeWithSyncInfo{
+	before, _, token, err := replaceWithAudit(ctx, this.deviceTypeCollection(), bson.M{DeviceTypeBson.Id: deviceType.Id}, DeviceTypeWithSyncInfo{
 		DeviceType: deviceType,
 		SyncInfo: SyncInfo{
 			SyncTodo:          true,
 			SyncDelete:        false,
 			SyncUnixTimestamp: timestamp,
 		},
-	}, options.Replace().SetUpsert(true))
+	}, true)
 	if err != nil {
 		return err
 	}
@@ -362,12 +362,12 @@ func (this *Mongo) SetDeviceType(ctx context.Context, deviceType models.DeviceTy
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetDeviceType::setDeviceTypeCriteria %v, will be retried later\n", err))
 		return nil
 	}
-	err = syncHandler(deviceType)
+	err = syncHandler(deviceType, syncAuditOfWrite[models.DeviceType](model.AuditInfoFromContext(ctx), before))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetDeviceType::syncHandler %v, will be retried later\n", err))
 		return nil
 	}
-	err = this.setSynced(ctx, collection, DeviceTypeBson.Id, deviceType.Id, timestamp)
+	err = this.setSynced(ctx, collection, DeviceTypeBson.Id, deviceType.Id, timestamp, token)
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetDeviceType::setSynced %v, will be retried later\n", err))
 		return nil
@@ -375,7 +375,7 @@ func (this *Mongo) SetDeviceType(ctx context.Context, deviceType models.DeviceTy
 	return nil
 }
 
-func (this *Mongo) RemoveDeviceType(ctx context.Context, id string, syncDeleteHandler func(models.DeviceType) error) error {
+func (this *Mongo) RemoveDeviceType(ctx context.Context, id string, syncDeleteHandler func(models.DeviceType, model.SyncAudit[models.DeviceType]) error) error {
 	old, exists, err := this.GetDeviceType(ctx, id)
 	if err != nil {
 		return err
@@ -400,7 +400,7 @@ func (this *Mongo) RemoveDeviceType(ctx context.Context, id string, syncDeleteHa
 		this.config.GetLogger().Warn(fmt.Sprintf("error in RemoveDeviceType::removeDeviceTypeCriteriaByDeviceType %v, will be retried later\n", err))
 		return nil
 	}
-	err = syncDeleteHandler(old)
+	err = syncDeleteHandler(old, syncAuditOfRemove(ctx, old))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in RemoveDeviceType::syncDeleteHandler %v, will be retried later\n", err))
 		return nil
@@ -413,7 +413,7 @@ func (this *Mongo) RemoveDeviceType(ctx context.Context, id string, syncDeleteHa
 	return nil
 }
 
-func (this *Mongo) RetryDeviceTypeSync(lockduration time.Duration, syncDeleteHandler func(models.DeviceType) error, syncHandler func(models.DeviceType) error) error {
+func (this *Mongo) RetryDeviceTypeSync(lockduration time.Duration, syncDeleteHandler func(models.DeviceType, model.SyncAudit[models.DeviceType]) error, syncHandler func(models.DeviceType, model.SyncAudit[models.DeviceType]) error) error {
 	collection := this.deviceTypeCollection()
 	jobs, err := FetchSyncJobs[DeviceTypeWithSyncInfo](collection, lockduration, FetchSyncJobsDefaultBatchSize)
 	if err != nil {
@@ -427,7 +427,7 @@ func (this *Mongo) RetryDeviceTypeSync(lockduration time.Duration, syncDeleteHan
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryDeviceTypeSync::removeDeviceTypeCriteriaByDeviceType %v, will be retried later\n", err))
 				continue
 			}
-			err = syncDeleteHandler(job.DeviceType)
+			err = syncDeleteHandler(job.DeviceType, syncAuditOfDelete(job.SyncAudit, job.DeviceType))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryDeviceTypeSync::syncDeleteHandler %v, will be retried later\n", err))
 				continue
@@ -452,7 +452,7 @@ func (this *Mongo) RetryDeviceTypeSync(lockduration time.Duration, syncDeleteHan
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryDeviceTypeSync::setDeviceTypeCriteria %v, will be retried later\n", err))
 				return nil
 			}
-			err = syncHandler(job.DeviceType)
+			err = syncHandler(job.DeviceType, syncAuditOfSet[models.DeviceType](job.SyncAudit))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryDeviceTypeSync::syncHandler %v, will be retried later\n", err))
 				continue
@@ -465,7 +465,7 @@ func (this *Mongo) RetryDeviceTypeSync(lockduration time.Duration, syncDeleteHan
 				continue
 			}
 			ctx, _ = getTimeoutContext()
-			err = this.setSynced(ctx, collection, DeviceTypeBson.Id, job.Id, job.SyncUnixTimestamp)
+			err = this.setSynced(ctx, collection, DeviceTypeBson.Id, job.Id, job.SyncUnixTimestamp, job.SyncToken)
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryDeviceTypeSync::setSynced %v, will be retried later\n", err))
 				continue
@@ -602,7 +602,7 @@ func (this *Mongo) filterDeviceTypeIdsByFilterCriteriaV2(ctx context.Context, de
 }
 
 // RemoveDeviceTypes is the batch variant of RemoveDeviceType, see removeMany.
-func (this *Mongo) RemoveDeviceTypes(ctx context.Context, ids []string, syncDeleteHandler func([]models.DeviceType) error) error {
+func (this *Mongo) RemoveDeviceTypes(ctx context.Context, ids []string, syncDeleteHandler func([]models.DeviceType, *models.AuditInfo) error) error {
 	return removeMany(ctx, this.config.GetLogger(), "RemoveDeviceTypes", this.deviceTypeCollection(), DeviceTypeBson.Id, ids,
 		func(_ []models.DeviceType, foundIds []string) error {
 			err := this.setLastUpdateTimestampForOwners(ctx, this.config.MongoDeviceTypeCollection, []string{""})

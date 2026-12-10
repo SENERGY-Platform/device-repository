@@ -31,17 +31,21 @@ type ConceptCommand struct {
 	Id      string         `json:"id"`
 	Concept models.Concept `json:"concept"`
 
+	// Audit says who triggered the change and when. Previous is the state before the change, it is empty for new resources.
+	Audit    *models.AuditInfo `json:"audit,omitempty"`
+	Previous *models.Concept   `json:"previous,omitempty"`
+
 	//field has been removed but can still exist as value in kafka
 	//StrictWaitBeforeDone bool          `json:"strict_wait_before_done"`
 }
 
-func (this *Publisher) PublishConcept(concept models.Concept) (err error) {
-	cmd := ConceptCommand{Command: "PUT", Id: concept.Id, Concept: concept}
+func (this *Publisher) PublishConcept(concept models.Concept, audit *models.AuditInfo, previous *models.Concept) (err error) {
+	cmd := ConceptCommand{Command: "PUT", Id: concept.Id, Concept: concept, Audit: audit, Previous: previous}
 	return this.PublishConceptCommand(cmd)
 }
 
-func (this *Publisher) PublishConceptDelete(id string) error {
-	cmd := ConceptCommand{Command: "DELETE", Id: id}
+func (this *Publisher) PublishConceptDelete(old models.Concept, audit *models.AuditInfo) error {
+	cmd := ConceptCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old}
 	return this.PublishConceptCommand(cmd)
 }
 
@@ -68,10 +72,10 @@ func (this *Publisher) PublishConceptCommand(cmd ConceptCommand) error {
 }
 
 // PublishConceptDeletes publishes the same messages as PublishConceptDelete would for each element, but with a single write.
-func (this *Publisher) PublishConceptDeletes(ids []string) error {
-	cmds := make([]ConceptCommand, 0, len(ids))
-	for _, id := range ids {
-		cmds = append(cmds, ConceptCommand{Command: "DELETE", Id: id})
+func (this *Publisher) PublishConceptDeletes(olds []models.Concept, audit *models.AuditInfo) error {
+	cmds := make([]ConceptCommand, 0, len(olds))
+	for _, old := range olds {
+		cmds = append(cmds, ConceptCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old})
 	}
 	return writeCommands(this.config.GetLogger(), this.concepts, "concept", cmds, func(cmd ConceptCommand) string { return cmd.Id })
 }

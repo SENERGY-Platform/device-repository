@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SENERGY-Platform/device-repository/v3/lib/model"
 	"github.com/SENERGY-Platform/models/go/models"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -110,17 +111,17 @@ type ProtocolWithSyncInfo struct {
 	SyncInfo        `bson:",inline"`
 }
 
-func (this *Mongo) SetProtocol(ctx context.Context, protocol models.Protocol, syncHandler func(models.Protocol) error) (err error) {
+func (this *Mongo) SetProtocol(ctx context.Context, protocol models.Protocol, syncHandler func(models.Protocol, model.SyncAudit[models.Protocol]) error) (err error) {
 	timestamp := time.Now().Unix()
 	collection := this.protocolCollection()
-	_, err = this.protocolCollection().ReplaceOne(ctx, bson.M{ProtocolBson.Id: protocol.Id}, ProtocolWithSyncInfo{
+	before, _, token, err := replaceWithAudit(ctx, this.protocolCollection(), bson.M{ProtocolBson.Id: protocol.Id}, ProtocolWithSyncInfo{
 		Protocol: protocol,
 		SyncInfo: SyncInfo{
 			SyncTodo:          true,
 			SyncDelete:        false,
 			SyncUnixTimestamp: timestamp,
 		},
-	}, options.Replace().SetUpsert(true))
+	}, true)
 	if err != nil {
 		return err
 	}
@@ -128,12 +129,12 @@ func (this *Mongo) SetProtocol(ctx context.Context, protocol models.Protocol, sy
 	if err != nil {
 		return err
 	}
-	err = syncHandler(protocol)
+	err = syncHandler(protocol, syncAuditOfWrite[models.Protocol](model.AuditInfoFromContext(ctx), before))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetProtocol::syncHandler %v, will be retried later\n", err))
 		return nil
 	}
-	err = this.setSynced(ctx, collection, ProtocolBson.Id, protocol.Id, timestamp)
+	err = this.setSynced(ctx, collection, ProtocolBson.Id, protocol.Id, timestamp, token)
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetProtocol::setSynced %v, will be retried later\n", err))
 		return nil
@@ -141,7 +142,7 @@ func (this *Mongo) SetProtocol(ctx context.Context, protocol models.Protocol, sy
 	return nil
 }
 
-func (this *Mongo) RemoveProtocol(ctx context.Context, id string, syncDeleteHandler func(models.Protocol) error) error {
+func (this *Mongo) RemoveProtocol(ctx context.Context, id string, syncDeleteHandler func(models.Protocol, model.SyncAudit[models.Protocol]) error) error {
 	old, exists, err := this.GetProtocol(ctx, id)
 	if err != nil {
 		return err
@@ -158,7 +159,7 @@ func (this *Mongo) RemoveProtocol(ctx context.Context, id string, syncDeleteHand
 	if err != nil {
 		return err
 	}
-	err = syncDeleteHandler(old)
+	err = syncDeleteHandler(old, syncAuditOfRemove(ctx, old))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in RemoveProtocol::syncDeleteHandler %v, will be retried later\n", err))
 		return nil
@@ -171,7 +172,7 @@ func (this *Mongo) RemoveProtocol(ctx context.Context, id string, syncDeleteHand
 	return nil
 }
 
-func (this *Mongo) RetryProtocolSync(lockduration time.Duration, syncDeleteHandler func(models.Protocol) error, syncHandler func(models.Protocol) error) error {
+func (this *Mongo) RetryProtocolSync(lockduration time.Duration, syncDeleteHandler func(models.Protocol, model.SyncAudit[models.Protocol]) error, syncHandler func(models.Protocol, model.SyncAudit[models.Protocol]) error) error {
 	collection := this.protocolCollection()
 	jobs, err := FetchSyncJobs[ProtocolWithSyncInfo](collection, lockduration, FetchSyncJobsDefaultBatchSize)
 	if err != nil {
@@ -179,7 +180,7 @@ func (this *Mongo) RetryProtocolSync(lockduration time.Duration, syncDeleteHandl
 	}
 	for _, job := range jobs {
 		if job.SyncDelete {
-			err = syncDeleteHandler(job.Protocol)
+			err = syncDeleteHandler(job.Protocol, syncAuditOfDelete(job.SyncAudit, job.Protocol))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryProtocolSync::syncDeleteHandler %v, will be retried later\n", err))
 				continue
@@ -198,7 +199,7 @@ func (this *Mongo) RetryProtocolSync(lockduration time.Duration, syncDeleteHandl
 				continue
 			}
 		} else if job.SyncTodo {
-			err = syncHandler(job.Protocol)
+			err = syncHandler(job.Protocol, syncAuditOfSet[models.Protocol](job.SyncAudit))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryProtocolSync::syncHandler %v, will be retried later\n", err))
 				continue
@@ -211,7 +212,7 @@ func (this *Mongo) RetryProtocolSync(lockduration time.Duration, syncDeleteHandl
 				continue
 			}
 			ctx, _ := getTimeoutContext()
-			err = this.setSynced(ctx, collection, ProtocolBson.Id, job.Id, job.SyncUnixTimestamp)
+			err = this.setSynced(ctx, collection, ProtocolBson.Id, job.Id, job.SyncUnixTimestamp, job.SyncToken)
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryProtocolSync::setSynced %v, will be retried later\n", err))
 				continue
@@ -222,7 +223,7 @@ func (this *Mongo) RetryProtocolSync(lockduration time.Duration, syncDeleteHandl
 }
 
 // RemoveProtocols is the batch variant of the single remove method, see removeMany.
-func (this *Mongo) RemoveProtocols(ctx context.Context, ids []string, syncDeleteHandler func([]models.Protocol) error) error {
+func (this *Mongo) RemoveProtocols(ctx context.Context, ids []string, syncDeleteHandler func([]models.Protocol, *models.AuditInfo) error) error {
 	return removeMany(ctx, this.config.GetLogger(), "RemoveProtocols", this.protocolCollection(), ProtocolBson.Id, ids,
 		func([]models.Protocol, []string) error {
 			return this.setLastUpdateTimestampForOwners(ctx, this.config.MongoProtocolCollection, []string{""})

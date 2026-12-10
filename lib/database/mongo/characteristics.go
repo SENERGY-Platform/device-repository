@@ -112,17 +112,17 @@ func (this *Mongo) GetCharacteristic(ctx context.Context, id string) (characteri
 	return characteristic, true, err
 }
 
-func (this *Mongo) SetCharacteristic(ctx context.Context, characteristic models.Characteristic, syncHandler func(models.Characteristic) error) error {
+func (this *Mongo) SetCharacteristic(ctx context.Context, characteristic models.Characteristic, syncHandler func(models.Characteristic, model.SyncAudit[models.Characteristic]) error) error {
 	timestamp := time.Now().Unix()
 	collection := this.characteristicCollection()
-	_, err := this.characteristicCollection().ReplaceOne(ctx, bson.M{CharacteristicBson.Id: characteristic.Id}, CharacteristicWithSyncInfo{
+	before, _, token, err := replaceWithAudit(ctx, this.characteristicCollection(), bson.M{CharacteristicBson.Id: characteristic.Id}, CharacteristicWithSyncInfo{
 		Characteristic: characteristic,
 		SyncInfo: SyncInfo{
 			SyncTodo:          true,
 			SyncDelete:        false,
 			SyncUnixTimestamp: timestamp,
 		},
-	}, options.Replace().SetUpsert(true))
+	}, true)
 	if err != nil {
 		return err
 	}
@@ -130,12 +130,12 @@ func (this *Mongo) SetCharacteristic(ctx context.Context, characteristic models.
 	if err != nil {
 		return err
 	}
-	err = syncHandler(characteristic)
+	err = syncHandler(characteristic, syncAuditOfWrite[models.Characteristic](model.AuditInfoFromContext(ctx), before))
 	if err != nil {
 		log.Printf("WARNING: error in SetCharacteristic::syncHandler %v, will be retried later\n", err)
 		return nil
 	}
-	err = this.setSynced(ctx, collection, CharacteristicBson.Id, characteristic.Id, timestamp)
+	err = this.setSynced(ctx, collection, CharacteristicBson.Id, characteristic.Id, timestamp, token)
 	if err != nil {
 		log.Printf("WARNING: error in SetCharacteristic::setSynced %v, will be retried later\n", err)
 		return nil
@@ -143,7 +143,7 @@ func (this *Mongo) SetCharacteristic(ctx context.Context, characteristic models.
 	return nil
 }
 
-func (this *Mongo) RemoveCharacteristic(ctx context.Context, id string, syncDeleteHandler func(models.Characteristic) error) error {
+func (this *Mongo) RemoveCharacteristic(ctx context.Context, id string, syncDeleteHandler func(models.Characteristic, model.SyncAudit[models.Characteristic]) error) error {
 	old, exists, err := this.GetCharacteristic(ctx, id)
 	if err != nil {
 		return err
@@ -160,7 +160,7 @@ func (this *Mongo) RemoveCharacteristic(ctx context.Context, id string, syncDele
 	if err != nil {
 		return err
 	}
-	err = syncDeleteHandler(old)
+	err = syncDeleteHandler(old, syncAuditOfRemove(ctx, old))
 	if err != nil {
 		log.Printf("WARNING: error in RemoveCharacteristic::syncDeleteHandler %v, will be retried later\n", err)
 		return nil
@@ -178,7 +178,7 @@ type CharacteristicWithSyncInfo struct {
 	SyncInfo              `bson:",inline"`
 }
 
-func (this *Mongo) RetryCharacteristicSync(lockduration time.Duration, syncDeleteHandler func(models.Characteristic) error, syncHandler func(models.Characteristic) error) error {
+func (this *Mongo) RetryCharacteristicSync(lockduration time.Duration, syncDeleteHandler func(models.Characteristic, model.SyncAudit[models.Characteristic]) error, syncHandler func(models.Characteristic, model.SyncAudit[models.Characteristic]) error) error {
 	collection := this.characteristicCollection()
 	jobs, err := FetchSyncJobs[CharacteristicWithSyncInfo](collection, lockduration, FetchSyncJobsDefaultBatchSize)
 	if err != nil {
@@ -186,7 +186,7 @@ func (this *Mongo) RetryCharacteristicSync(lockduration time.Duration, syncDelet
 	}
 	for _, job := range jobs {
 		if job.SyncDelete {
-			err = syncDeleteHandler(job.Characteristic)
+			err = syncDeleteHandler(job.Characteristic, syncAuditOfDelete(job.SyncAudit, job.Characteristic))
 			if err != nil {
 				log.Printf("WARNING: error in RetryCharacteristicSync::syncDeleteHandler %v, will be retried later\n", err)
 				continue
@@ -205,7 +205,7 @@ func (this *Mongo) RetryCharacteristicSync(lockduration time.Duration, syncDelet
 				continue
 			}
 		} else if job.SyncTodo {
-			err = syncHandler(job.Characteristic)
+			err = syncHandler(job.Characteristic, syncAuditOfSet[models.Characteristic](job.SyncAudit))
 			if err != nil {
 				log.Printf("WARNING: error in RetryCharacteristicSync::syncHandler %v, will be retried later\n", err)
 				continue
@@ -218,7 +218,7 @@ func (this *Mongo) RetryCharacteristicSync(lockduration time.Duration, syncDelet
 				continue
 			}
 			ctx, _ := getTimeoutContext()
-			err = this.setSynced(ctx, collection, CharacteristicBson.Id, job.Id, job.SyncUnixTimestamp)
+			err = this.setSynced(ctx, collection, CharacteristicBson.Id, job.Id, job.SyncUnixTimestamp, job.SyncToken)
 			if err != nil {
 				log.Printf("WARNING: error in RetryCharacteristicSync::setSynced %v, will be retried later\n", err)
 				continue
@@ -325,7 +325,7 @@ func (this *Mongo) CharacteristicIsUsedWithConceptInDeviceType(ctx context.Conte
 }
 
 // RemoveCharacteristics is the batch variant of the single remove method, see removeMany.
-func (this *Mongo) RemoveCharacteristics(ctx context.Context, ids []string, syncDeleteHandler func([]models.Characteristic) error) error {
+func (this *Mongo) RemoveCharacteristics(ctx context.Context, ids []string, syncDeleteHandler func([]models.Characteristic, *models.AuditInfo) error) error {
 	return removeMany(ctx, this.config.GetLogger(), "RemoveCharacteristics", this.characteristicCollection(), CharacteristicBson.Id, ids,
 		func([]models.Characteristic, []string) error {
 			return this.setLastUpdateTimestampForOwners(ctx, this.config.MongoCharacteristicCollection, []string{""})

@@ -102,6 +102,6 @@ func (this *Controller) renameConceptFunctions(ctx context.Context, old models.C
 // which creates functions for concepts and cannot reach the publisher from
 // lib/database/mongo. Unlike the migrations that convert a stored shape, that one produces
 // resources consumers have never seen, so it has to publish them.
-func (this *Controller) PublishFunction(ctx context.Context, function models.Function) error {
-	return this.setFunctionSyncHandler(ctx, function)
+func (this *Controller) PublishFunction(ctx context.Context, function models.Function, audit model.SyncAudit[models.Function]) error {
+	return this.setFunctionSyncHandler(ctx, function, audit)
 }

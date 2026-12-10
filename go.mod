@@ -7,8 +7,8 @@ require (
 	github.com/SENERGY-Platform/gin-middleware v0.14.5
 	github.com/SENERGY-Platform/go-service-base/struct-logger v0.8.2
 	github.com/SENERGY-Platform/mgw-cloud-proxy/cert-manager/lib v0.0.4
-	github.com/SENERGY-Platform/models/go v0.0.0-20261204110717-6d84c3e8bbba
-	github.com/SENERGY-Platform/permissions-v2 v1.2.2
+	github.com/SENERGY-Platform/models/go v0.0.0-20261210081758-236b35840102
+	github.com/SENERGY-Platform/permissions-v2 v1.3.0
 	github.com/SENERGY-Platform/service-commons v0.0.0-20261201094949-965e4db3037c
 	github.com/golang-jwt/jwt v3.2.2+incompatible
 	github.com/google/uuid v1.6.0

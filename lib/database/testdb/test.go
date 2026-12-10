@@ -17,6 +17,7 @@
 package testdb
 
 import (
+	"context"
 	"iter"
 	"sync"
 
@@ -92,35 +93,45 @@ func get[T any](id string, m map[string]T) (T, bool, error) {
 	return resp, ok, nil
 }
 
-func set[T any](id string, m map[string]T, t T, syncHandler func(T) error) error {
+func set[T any](ctx context.Context, id string, m map[string]T, t T, syncHandler func(T, model.SyncAudit[T]) error) error {
+	old, existed := m[id]
 	m[id] = t
 	if syncHandler == nil {
 		return nil
 	}
-	return syncHandler(t)
+	return syncHandler(t, writeAudit(ctx, old, existed))
 }
 
-func setWithOld[T any](id string, m map[string]T, t T, syncHandler func(T, T) error) error {
-	old := m[id]
+func setWithOld[T any](ctx context.Context, id string, m map[string]T, t T, syncHandler func(T, T, model.SyncAudit[T]) error) error {
+	old, existed := m[id]
 	m[id] = t
 	if syncHandler == nil {
 		return nil
 	}
-	return syncHandler(old, t)
+	return syncHandler(old, t, writeAudit(ctx, old, existed))
 }
 
-func del[T any](id string, m map[string]T, syncDeleteHandler func(T) error) error {
+// writeAudit is the audit block the mongo database stores with a write: audit information of ctx and the replaced element.
+func writeAudit[T any](ctx context.Context, old T, existed bool) model.SyncAudit[T] {
+	result := model.SyncAudit[T]{Audit: model.AuditInfoFromContext(ctx)}
+	if existed {
+		result.Previous = &old
+	}
+	return result
+}
+
+func del[T any](ctx context.Context, id string, m map[string]T, syncDeleteHandler func(T, model.SyncAudit[T]) error) error {
 	var err error
 	e, ok := m[id]
 	delete(m, id)
 	if ok && syncDeleteHandler != nil {
-		err = syncDeleteHandler(e)
+		err = syncDeleteHandler(e, model.SyncAudit[T]{Audit: model.AuditInfoFromContext(ctx), Previous: &e})
 	}
 	return err
 }
 
 // delMany removes all known ids and calls the sync handler once with the removed elements, in the order of ids.
-func delMany[T any](ids []string, m map[string]T, syncDeleteHandler func([]T) error) error {
+func delMany[T any](ctx context.Context, ids []string, m map[string]T, syncDeleteHandler func([]T, *models.AuditInfo) error) error {
 	removed := []T{}
 	for _, id := range ids {
 		e, ok := m[id]
@@ -133,7 +144,7 @@ func delMany[T any](ids []string, m map[string]T, syncDeleteHandler func([]T) er
 	if len(removed) == 0 || syncDeleteHandler == nil {
 		return nil
 	}
-	return syncDeleteHandler(removed)
+	return syncDeleteHandler(removed, model.AuditInfoFromContext(ctx))
 }
 
 func min(a, b int) int {

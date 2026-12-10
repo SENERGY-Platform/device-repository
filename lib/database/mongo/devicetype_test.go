@@ -99,7 +99,7 @@ func TestMongoDeviceType(t *testing.T) {
 				},
 			},
 		},
-	}, func(deviceType models.DeviceType) error { return nil })
+	}, func(deviceType models.DeviceType, _ model.SyncAudit[models.DeviceType]) error { return nil })
 	if err != nil {
 		t.Error(err)
 		return
@@ -121,7 +121,7 @@ func TestMongoDeviceType(t *testing.T) {
 				},
 			},
 		},
-	}, func(deviceType models.DeviceType) error { return nil })
+	}, func(deviceType models.DeviceType, _ model.SyncAudit[models.DeviceType]) error { return nil })
 	if err != nil {
 		t.Error(err)
 		return
@@ -169,7 +169,7 @@ func TestMongoDeviceType(t *testing.T) {
 				},
 			},
 		},
-	}, func(deviceType models.DeviceType) error { return nil })
+	}, func(deviceType models.DeviceType, _ model.SyncAudit[models.DeviceType]) error { return nil })
 	if err != nil {
 		t.Error(err)
 		return
@@ -272,7 +272,7 @@ func TestMongoDeviceType(t *testing.T) {
 	}
 
 	timeout, _ = context.WithTimeout(ctx, 2*time.Second)
-	err = m.RemoveDeviceType(timeout, "foobar1", func(deviceType models.DeviceType) error { return nil })
+	err = m.RemoveDeviceType(timeout, "foobar1", func(deviceType models.DeviceType, _ model.SyncAudit[models.DeviceType]) error { return nil })
 	if err != nil {
 		t.Error(err)
 		return
@@ -348,7 +348,7 @@ func TestMongoDeviceTypeByService(t *testing.T) {
 				},
 			},
 		},
-	}, func(deviceType models.DeviceType) error { return nil })
+	}, func(deviceType models.DeviceType, _ model.SyncAudit[models.DeviceType]) error { return nil })
 	if err != nil {
 		t.Error(err)
 		return
@@ -370,7 +370,7 @@ func TestMongoDeviceTypeByService(t *testing.T) {
 				},
 			},
 		},
-	}, func(deviceType models.DeviceType) error { return nil })
+	}, func(deviceType models.DeviceType, _ model.SyncAudit[models.DeviceType]) error { return nil })
 	if err != nil {
 		t.Error(err)
 		return
@@ -398,7 +398,7 @@ func TestMongoDeviceTypeByService(t *testing.T) {
 				},
 			},
 		},
-	}, func(deviceType models.DeviceType) error { return nil })
+	}, func(deviceType models.DeviceType, _ model.SyncAudit[models.DeviceType]) error { return nil })
 	if err != nil {
 		t.Error(err)
 		return

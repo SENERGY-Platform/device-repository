@@ -336,6 +336,7 @@ func (this *Controller) ValidateHubDevices(ctx context.Context, hub models.Hub) 
 }
 
 func (this *Controller) SetHub(ctx context.Context, token string, hub models.Hub, options model.HubUpdateOptions) (result models.Hub, err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	hub, err, code = this.completeHub(ctx, token, hub)
 	if err != nil {
 		return hub, err, code
@@ -477,7 +478,10 @@ func (this *Controller) completeHub(ctx context.Context, token string, edit mode
 	return result, err, code
 }
 
-func (this *Controller) setHubSyncHandler(ctx context.Context, hub model.HubWithConnectionState) (err error) {
+func (this *Controller) setHubSyncHandler(ctx context.Context, hub model.HubWithConnectionState, syncAudit model.SyncAudit[model.HubWithConnectionState]) (err error) {
+	//other hubs that lose devices to this one are consequences of this change
+	audit := this.auditOrSystem(syncAudit.Audit)
+	ctx = this.cascadeContext(ctx, audit)
 	err = this.EnsureInitialRights(ctx, this.config.HubTopic, hub.Id, hub.OwnerId)
 	if err != nil {
 		return err
@@ -515,7 +519,7 @@ func (this *Controller) setHubSyncHandler(ctx context.Context, hub model.HubWith
 			return err
 		}
 	}
-	return this.publisher.PublishHub(hub.Hub)
+	return this.publisher.PublishHub(hub.Hub, audit, previousHub(syncAudit.Previous))
 }
 
 func (this *Controller) setHub(ctx context.Context, hub model.HubWithConnectionState) (err error) {
@@ -524,7 +528,7 @@ func (this *Controller) setHub(ctx context.Context, hub model.HubWithConnectionS
 		return nil
 	}
 	ctx, _ = getTimeoutContext(ctx)
-	err = this.db.SetHub(ctx, hub, withContext(ctx, this.setHubSyncHandler))
+	err = this.db.SetHub(ctx, hub, withContext2(ctx, this.setHubSyncHandler))
 	if err != nil {
 		return err
 	}
@@ -532,6 +536,7 @@ func (this *Controller) setHub(ctx context.Context, hub model.HubWithConnectionS
 }
 
 func (this *Controller) DeleteHub(ctx context.Context, token string, id string) (err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	ctx, _ = getTimeoutContext(ctx)
 	_, exists, err := this.db.GetHub(ctx, id)
 	if err != nil {
@@ -554,17 +559,17 @@ func (this *Controller) DeleteHub(ctx context.Context, token string, id string) 
 	return nil, http.StatusOK
 }
 
-func (this *Controller) deleteHubSyncHandler(ctx context.Context, hub model.HubWithConnectionState) (err error) {
+func (this *Controller) deleteHubSyncHandler(ctx context.Context, hub model.HubWithConnectionState, syncAudit model.SyncAudit[model.HubWithConnectionState]) (err error) {
 	err = this.RemoveRights(ctx, this.config.HubTopic, hub.Id)
 	if err != nil {
 		return err
 	}
-	return this.publisher.PublishHubDelete(hub.Hub)
+	return this.publisher.PublishHubDelete(hub.Hub, this.auditOrSystem(syncAudit.Audit))
 }
 
 func (this *Controller) deleteHub(ctx context.Context, id string) (err error) {
 	ctx, _ = getTimeoutContext(ctx)
-	err = this.db.RemoveHub(ctx, id, withContext(ctx, this.deleteHubSyncHandler))
+	err = this.db.RemoveHub(ctx, id, withContext2(ctx, this.deleteHubSyncHandler))
 	if err != nil {
 		return err
 	}
@@ -644,6 +649,7 @@ func (this *Controller) SetHubConnectionStates(ctx context.Context, token string
 // DeleteHubs is the batch variant of DeleteHub: the rights of all existing ids are checked before the first one is deleted.
 // Unknown ids are ignored.
 func (this *Controller) DeleteHubs(ctx context.Context, token string, ids []string) (err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	ids = removeDuplicates(ids)
 	if len(ids) == 0 {
 		return nil, http.StatusOK
@@ -662,14 +668,14 @@ func (this *Controller) DeleteHubs(ctx context.Context, token string, ids []stri
 	if err != nil {
 		return err, code
 	}
-	err = this.db.RemoveHubs(ctx, existing, withContext(ctx, this.deleteHubsSyncHandler))
+	err = this.db.RemoveHubs(ctx, existing, withContext2(ctx, this.deleteHubsSyncHandler))
 	if err != nil {
 		return err, http.StatusInternalServerError
 	}
 	return nil, http.StatusOK
 }
 
-func (this *Controller) deleteHubsSyncHandler(ctx context.Context, olds []model.HubWithConnectionState) (err error) {
+func (this *Controller) deleteHubsSyncHandler(ctx context.Context, olds []model.HubWithConnectionState, audit *models.AuditInfo) (err error) {
 	ids := make([]string, 0, len(olds))
 	for _, old := range olds {
 		ids = append(ids, old.Id)
@@ -682,5 +688,12 @@ func (this *Controller) deleteHubsSyncHandler(ctx context.Context, olds []model.
 	for _, old := range olds {
 		hubs = append(hubs, old.Hub)
 	}
-	return this.publisher.PublishHubDeletes(hubs)
+	return this.publisher.PublishHubDeletes(hubs, this.auditOrSystem(audit))
+}
+
+func previousHub(previous *model.HubWithConnectionState) *models.Hub {
+	if previous == nil {
+		return nil
+	}
+	return &previous.Hub
 }

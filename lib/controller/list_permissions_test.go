@@ -44,13 +44,13 @@ func TestListsWithoutReadableIdsAreEmpty(t *testing.T) {
 	})
 	expectCode(t, err, code, http.StatusOK)
 	//one element in every collection that the other user may not read
-	if err = ctrl.db.SetHub(ctx, model.HubWithConnectionState{Hub: models.Hub{Id: "h1", Name: "h", OwnerId: graphTestUserId}}, func(model.HubWithConnectionState) error { return nil }); err != nil {
+	if err = ctrl.db.SetHub(ctx, model.HubWithConnectionState{Hub: models.Hub{Id: "h1", Name: "h", OwnerId: graphTestUserId}}, func(model.HubWithConnectionState, model.SyncAudit[model.HubWithConnectionState]) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if err = ctrl.db.SetDeviceGroup(ctx, models.DeviceGroup{Id: "g1", Name: "g"}, func(models.DeviceGroup, string) error { return nil }, graphTestUserId); err != nil {
+	if err = ctrl.db.SetDeviceGroup(ctx, models.DeviceGroup{Id: "g1", Name: "g"}, func(models.DeviceGroup, string, model.SyncAudit[models.DeviceGroup]) error { return nil }, graphTestUserId); err != nil {
 		t.Fatal(err)
 	}
-	if err = ctrl.db.SetLocation(ctx, models.Location{Id: "l1", Name: "l"}, func(models.Location, string) error { return nil }, graphTestUserId); err != nil {
+	if err = ctrl.db.SetLocation(ctx, models.Location{Id: "l1", Name: "l"}, func(models.Location, string, model.SyncAudit[models.Location]) error { return nil }, graphTestUserId); err != nil {
 		t.Fatal(err)
 	}
 	for name, list := range map[string]func(ids []string) (int, error){

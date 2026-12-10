@@ -458,7 +458,7 @@ func testStartupMigration(t *testing.T, config configuration.Config, measuringFu
 		return
 	}
 	defer db.Disconnect()
-	err = db.SetDeviceType(ctx, legacyDeviceType, func(models.DeviceType) error { return nil })
+	err = db.SetDeviceType(ctx, legacyDeviceType, func(models.DeviceType, model.SyncAudit[models.DeviceType]) error { return nil })
 	if err != nil {
 		t.Error(err)
 		return

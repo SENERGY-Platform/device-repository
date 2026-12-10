@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/SENERGY-Platform/device-repository/v3/lib/configuration"
+	"github.com/SENERGY-Platform/device-repository/v3/lib/model"
 	"github.com/SENERGY-Platform/models/go/models"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -162,7 +163,7 @@ func (this unusedMigrationMethods) GetDeviceGroupCriteria(context.Context, []str
 	return nil, nil, 200
 }
 
-func (this unusedMigrationMethods) PublishFunction(context.Context, models.Function) error {
+func (this unusedMigrationMethods) PublishFunction(context.Context, models.Function, model.SyncAudit[models.Function]) error {
 	this.t.Error("unexpected call of PublishFunction")
 	return nil
 }

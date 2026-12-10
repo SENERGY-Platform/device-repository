@@ -38,13 +38,13 @@ type graphPublisherMock struct {
 	deleted   []string
 }
 
-func (this *graphPublisherMock) PublishGraph(graph models.Graph) error {
+func (this *graphPublisherMock) PublishGraph(graph models.Graph, _ *models.AuditInfo, _ *models.Graph) error {
 	this.published = append(this.published, graph)
 	return nil
 }
 
-func (this *graphPublisherMock) PublishGraphDelete(id string) error {
-	this.deleted = append(this.deleted, id)
+func (this *graphPublisherMock) PublishGraphDelete(old models.Graph, _ *models.AuditInfo) error {
+	this.deleted = append(this.deleted, old.Id)
 	return nil
 }
 

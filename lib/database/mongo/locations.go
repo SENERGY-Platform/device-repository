@@ -71,10 +71,10 @@ type LocationWithSyncInfo struct {
 	SyncUser        string `bson:"sync_user"`
 }
 
-func (this *Mongo) SetLocation(ctx context.Context, location models.Location, syncHandler func(l models.Location, user string) error, user string) (err error) {
+func (this *Mongo) SetLocation(ctx context.Context, location models.Location, syncHandler func(l models.Location, user string, audit model.SyncAudit[models.Location]) error, user string) (err error) {
 	timestamp := time.Now().Unix()
 	collection := this.locationCollection()
-	_, err = this.locationCollection().ReplaceOne(ctx, bson.M{LocationBson.Id: location.Id}, LocationWithSyncInfo{
+	before, _, token, err := replaceWithAudit(ctx, this.locationCollection(), bson.M{LocationBson.Id: location.Id}, LocationWithSyncInfo{
 		Location: location,
 		SyncUser: user,
 		SyncInfo: SyncInfo{
@@ -82,7 +82,7 @@ func (this *Mongo) SetLocation(ctx context.Context, location models.Location, sy
 			SyncDelete:        false,
 			SyncUnixTimestamp: timestamp,
 		},
-	}, options.Replace().SetUpsert(true))
+	}, true)
 	if err != nil {
 		return err
 	}
@@ -90,12 +90,12 @@ func (this *Mongo) SetLocation(ctx context.Context, location models.Location, sy
 	if err != nil {
 		err = nil
 	}
-	err = syncHandler(location, user)
+	err = syncHandler(location, user, syncAuditOfWrite[models.Location](model.AuditInfoFromContext(ctx), before))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetLocation::syncHandler %v, will be retried later\n", err))
 		return nil
 	}
-	err = this.setSynced(ctx, collection, LocationBson.Id, location.Id, timestamp)
+	err = this.setSynced(ctx, collection, LocationBson.Id, location.Id, timestamp, token)
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetLocation::setSynced %v, will be retried later\n", err))
 		return nil
@@ -103,7 +103,7 @@ func (this *Mongo) SetLocation(ctx context.Context, location models.Location, sy
 	return nil
 }
 
-func (this *Mongo) RemoveLocation(ctx context.Context, id string, syncDeleteHandler func(models.Location) error) error {
+func (this *Mongo) RemoveLocation(ctx context.Context, id string, syncDeleteHandler func(models.Location, model.SyncAudit[models.Location]) error) error {
 	old, exists, err := this.GetLocation(ctx, id)
 	if err != nil {
 		return err
@@ -120,7 +120,7 @@ func (this *Mongo) RemoveLocation(ctx context.Context, id string, syncDeleteHand
 	if err != nil {
 		err = nil
 	}
-	err = syncDeleteHandler(old)
+	err = syncDeleteHandler(old, syncAuditOfRemove(ctx, old))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in RemoveLocation::syncDeleteHandler %v, will be retried later\n", err))
 		return nil
@@ -133,7 +133,7 @@ func (this *Mongo) RemoveLocation(ctx context.Context, id string, syncDeleteHand
 	return nil
 }
 
-func (this *Mongo) RetryLocationSync(lockduration time.Duration, syncDeleteHandler func(models.Location) error, syncHandler func(l models.Location, user string) error) error {
+func (this *Mongo) RetryLocationSync(lockduration time.Duration, syncDeleteHandler func(models.Location, model.SyncAudit[models.Location]) error, syncHandler func(l models.Location, user string, audit model.SyncAudit[models.Location]) error) error {
 	collection := this.locationCollection()
 	jobs, err := FetchSyncJobs[LocationWithSyncInfo](collection, lockduration, FetchSyncJobsDefaultBatchSize)
 	if err != nil {
@@ -141,7 +141,7 @@ func (this *Mongo) RetryLocationSync(lockduration time.Duration, syncDeleteHandl
 	}
 	for _, job := range jobs {
 		if job.SyncDelete {
-			err = syncDeleteHandler(job.Location)
+			err = syncDeleteHandler(job.Location, syncAuditOfDelete(job.SyncAudit, job.Location))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryLocationSync::syncDeleteHandler %v, will be retried later\n", err))
 				continue
@@ -153,13 +153,13 @@ func (this *Mongo) RetryLocationSync(lockduration time.Duration, syncDeleteHandl
 				continue
 			}
 		} else if job.SyncTodo {
-			err = syncHandler(job.Location, job.SyncUser)
+			err = syncHandler(job.Location, job.SyncUser, syncAuditOfSet[models.Location](job.SyncAudit))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryLocationSync::syncHandler %v, will be retried later\n", err))
 				continue
 			}
 			ctx, _ := getTimeoutContext()
-			err = this.setSynced(ctx, collection, LocationBson.Id, job.Id, job.SyncUnixTimestamp)
+			err = this.setSynced(ctx, collection, LocationBson.Id, job.Id, job.SyncUnixTimestamp, job.SyncToken)
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryLocationSync::setSynced %v, will be retried later\n", err))
 				continue
@@ -225,7 +225,7 @@ func (this *Mongo) DesyncUnknownLocations(ctx context.Context, knownLocations []
 }
 
 // RemoveLocations is the batch variant of the single remove method, see removeMany.
-func (this *Mongo) RemoveLocations(ctx context.Context, ids []string, syncDeleteHandler func([]models.Location) error) error {
+func (this *Mongo) RemoveLocations(ctx context.Context, ids []string, syncDeleteHandler func([]models.Location, *models.AuditInfo) error) error {
 	return removeMany(ctx, this.config.GetLogger(), "RemoveLocations", this.locationCollection(), LocationBson.Id, ids,
 		func([]models.Location, []string) error {
 			_ = this.setLastUpdateTimestampForOwners(ctx, this.config.MongoLocationCollection, []string{""})

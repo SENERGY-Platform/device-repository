@@ -19,6 +19,7 @@ package mongo
 import (
 	"context"
 	"github.com/SENERGY-Platform/device-repository/v3/lib/configuration"
+	"github.com/SENERGY-Platform/device-repository/v3/lib/model"
 	"github.com/SENERGY-Platform/device-repository/v3/lib/tests/docker"
 	"github.com/SENERGY-Platform/models/go/models"
 	"sync"
@@ -76,7 +77,7 @@ func TestMongoProtocol(t *testing.T) {
 				Name: "s2name",
 			},
 		},
-	}, func(_ models.Protocol) error { return nil })
+	}, func(_ models.Protocol, _ model.SyncAudit[models.Protocol]) error { return nil })
 	if err != nil {
 		t.Error(err)
 		return
@@ -92,7 +93,7 @@ func TestMongoProtocol(t *testing.T) {
 				Name: "s3name",
 			},
 		},
-	}, func(_ models.Protocol) error { return nil })
+	}, func(_ models.Protocol, _ model.SyncAudit[models.Protocol]) error { return nil })
 	if err != nil {
 		t.Error(err)
 		return
@@ -127,7 +128,7 @@ func TestMongoProtocol(t *testing.T) {
 				Name: "s2name",
 			},
 		},
-	}, func(_ models.Protocol) error { return nil })
+	}, func(_ models.Protocol, _ model.SyncAudit[models.Protocol]) error { return nil })
 	if err != nil {
 		t.Error(err)
 		return
@@ -164,7 +165,7 @@ func TestMongoProtocol(t *testing.T) {
 	}
 
 	timeout, _ = context.WithTimeout(ctx, 2*time.Second)
-	err = m.RemoveProtocol(timeout, "foobar1", func(_ models.Protocol) error { return nil })
+	err = m.RemoveProtocol(timeout, "foobar1", func(_ models.Protocol, _ model.SyncAudit[models.Protocol]) error { return nil })
 	if err != nil {
 		t.Error(err)
 		return

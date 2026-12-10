@@ -50,7 +50,7 @@ func TestMongoThings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	noSync := func(models.Thing) error { return nil }
+	noSync := func(models.Thing, model.SyncAudit[models.Thing]) error { return nil }
 	timeout := func() context.Context {
 		c, cancelTimeout := context.WithTimeout(ctx, 5*time.Second)
 		t.Cleanup(cancelTimeout)
@@ -181,7 +181,7 @@ func TestMongoThings(t *testing.T) {
 	})
 
 	t.Run("graphs by thing", func(t *testing.T) {
-		noGraphSync := func(models.Graph) error { return nil }
+		noGraphSync := func(models.Graph, model.SyncAudit[models.Graph]) error { return nil }
 		node := func(id string, resourceType models.GraphResourceType, resourceId string) models.Node {
 			return models.Node{Id: id, ResourceType: resourceType, ResourceId: resourceId}
 		}
@@ -230,7 +230,7 @@ func TestMongoThings(t *testing.T) {
 
 	t.Run("remove", func(t *testing.T) {
 		deleted := []string{}
-		err := m.RemoveThing(timeout(), things[0].Id, func(thing models.Thing) error {
+		err := m.RemoveThing(timeout(), things[0].Id, func(thing models.Thing, _ model.SyncAudit[models.Thing]) error {
 			deleted = append(deleted, thing.Id)
 			return nil
 		})
@@ -249,7 +249,7 @@ func TestMongoThings(t *testing.T) {
 			t.Error(err, list)
 		}
 		//removing an unknown thing is not an error
-		if err = m.RemoveThing(timeout(), "unknown", func(models.Thing) error { return nil }); err != nil {
+		if err = m.RemoveThing(timeout(), "unknown", func(models.Thing, model.SyncAudit[models.Thing]) error { return nil }); err != nil {
 			t.Error(err)
 		}
 	})

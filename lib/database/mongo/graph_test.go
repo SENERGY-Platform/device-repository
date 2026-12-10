@@ -18,6 +18,7 @@ package mongo
 
 import (
 	"context"
+	"github.com/SENERGY-Platform/device-repository/v3/lib/model"
 	"sync"
 	"testing"
 	"time"
@@ -47,7 +48,7 @@ func TestMongoGraphValidity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	noSync := func(models.Graph) error { return nil }
+	noSync := func(models.Graph, model.SyncAudit[models.Graph]) error { return nil }
 
 	from := time.Date(2026, 11, 1, 10, 0, 0, 123*int(time.Millisecond), time.UTC)
 	until := time.Date(2026, 12, 1, 10, 0, 0, 456*int(time.Millisecond), time.UTC)

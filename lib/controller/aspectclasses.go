@@ -50,6 +50,7 @@ func (this *Controller) GetAspectClass(ctx context.Context, id string) (result m
 }
 
 func (this *Controller) SetAspectClass(ctx context.Context, token string, aspectClass models.AspectClass) (result models.AspectClass, err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	jwtToken, err := jwt.Parse(token)
 	if err != nil {
 		return result, err, http.StatusInternalServerError
@@ -75,14 +76,15 @@ func (this *Controller) SetAspectClass(ctx context.Context, token string, aspect
 
 func (this *Controller) setAspectClass(ctx context.Context, aspectClass models.AspectClass) (err error) {
 	ctx, _ = getTimeoutContext(ctx)
-	return this.db.SetAspectClass(ctx, aspectClass, withContext(ctx, this.setAspectClassSyncHandler))
+	return this.db.SetAspectClass(ctx, aspectClass, withContext2(ctx, this.setAspectClassSyncHandler))
 }
 
-func (this *Controller) setAspectClassSyncHandler(ctx context.Context, aspectClass models.AspectClass) error {
-	return this.publisher.PublishAspectClass(aspectClass)
+func (this *Controller) setAspectClassSyncHandler(ctx context.Context, aspectClass models.AspectClass, syncAudit model.SyncAudit[models.AspectClass]) error {
+	return this.publisher.PublishAspectClass(aspectClass, this.auditOrSystem(syncAudit.Audit), syncAudit.Previous)
 }
 
 func (this *Controller) DeleteAspectClass(ctx context.Context, token string, id string) (error, int) {
+	ctx = this.withAudit(ctx, token)
 	jwtToken, err := jwt.Parse(token)
 	if err != nil {
 		return err, http.StatusInternalServerError
@@ -95,15 +97,15 @@ func (this *Controller) DeleteAspectClass(ctx context.Context, token string, id 
 		return err, code
 	}
 	ctx, _ = getTimeoutContext(ctx)
-	err = this.db.RemoveAspectClass(ctx, id, withContext(ctx, this.deleteAspectClassSyncHandler))
+	err = this.db.RemoveAspectClass(ctx, id, withContext2(ctx, this.deleteAspectClassSyncHandler))
 	if err != nil {
 		return err, http.StatusInternalServerError
 	}
 	return nil, http.StatusOK
 }
 
-func (this *Controller) deleteAspectClassSyncHandler(ctx context.Context, aspectClass models.AspectClass) error {
-	return this.publisher.PublishAspectClassDelete(aspectClass.Id)
+func (this *Controller) deleteAspectClassSyncHandler(ctx context.Context, aspectClass models.AspectClass, syncAudit model.SyncAudit[models.AspectClass]) error {
+	return this.publisher.PublishAspectClassDelete(aspectClass, this.auditOrSystem(syncAudit.Audit))
 }
 
 func (this *Controller) ValidateAspectClass(ctx context.Context, aspectClass models.AspectClass) (err error, code int) {
@@ -187,6 +189,7 @@ func describeAspectClassOfRoot(rootClassId string, rootId string) string {
 
 // DeleteAspectClasses is the batch variant of DeleteAspectClass: all ids are checked before the first one is deleted.
 func (this *Controller) DeleteAspectClasses(ctx context.Context, token string, ids []string) (err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	ids = removeDuplicates(ids)
 	if len(ids) == 0 {
 		return nil, http.StatusOK
@@ -201,17 +204,17 @@ func (this *Controller) DeleteAspectClasses(ctx context.Context, token string, i
 	}
 	ctx, cancel := getBatchTimeoutContext(ctx)
 	defer cancel()
-	err = this.db.RemoveAspectClasses(ctx, ids, withContext(ctx, this.deleteAspectClassesSyncHandler))
+	err = this.db.RemoveAspectClasses(ctx, ids, withContext2(ctx, this.deleteAspectClassesSyncHandler))
 	if err != nil {
 		return err, http.StatusInternalServerError
 	}
 	return nil, http.StatusOK
 }
 
-func (this *Controller) deleteAspectClassesSyncHandler(ctx context.Context, elements []models.AspectClass) error {
+func (this *Controller) deleteAspectClassesSyncHandler(ctx context.Context, elements []models.AspectClass, audit *models.AuditInfo) error {
 	ids := make([]string, 0, len(elements))
 	for _, element := range elements {
 		ids = append(ids, element.Id)
 	}
-	return this.publisher.PublishAspectClassDeletes(ids)
+	return this.publisher.PublishAspectClassDeletes(elements, this.auditOrSystem(audit))
 }

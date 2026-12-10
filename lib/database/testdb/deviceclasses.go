@@ -27,15 +27,15 @@ import (
 	"github.com/SENERGY-Platform/models/go/models"
 )
 
-func (db *DB) SetDeviceClass(ctx context.Context, class models.DeviceClass, syncHandler func(models.DeviceClass) error) error {
-	return set(class.Id, db.deviceClasses, class, syncHandler)
+func (db *DB) SetDeviceClass(ctx context.Context, class models.DeviceClass, syncHandler func(models.DeviceClass, model.SyncAudit[models.DeviceClass]) error) error {
+	return set(ctx, class.Id, db.deviceClasses, class, syncHandler)
 }
 
-func (db *DB) RemoveDeviceClass(ctx context.Context, id string, syncDeleteHandler func(models.DeviceClass) error) error {
-	return del(id, db.deviceClasses, syncDeleteHandler)
+func (db *DB) RemoveDeviceClass(ctx context.Context, id string, syncDeleteHandler func(models.DeviceClass, model.SyncAudit[models.DeviceClass]) error) error {
+	return del(ctx, id, db.deviceClasses, syncDeleteHandler)
 }
 
-func (db *DB) RetryDeviceClassSync(lockduration time.Duration, syncDeleteHandler func(models.DeviceClass) error, syncHandler func(models.DeviceClass) error) error {
+func (db *DB) RetryDeviceClassSync(lockduration time.Duration, syncDeleteHandler func(models.DeviceClass, model.SyncAudit[models.DeviceClass]) error, syncHandler func(models.DeviceClass, model.SyncAudit[models.DeviceClass]) error) error {
 	return nil
 }
 
@@ -60,13 +60,13 @@ func (db *DB) ListAllDeviceClasses(_ context.Context) ([]models.DeviceClass, err
 func (db *DB) ListAllDeviceClassesUsedWithControllingFunctions(_ context.Context) ([]models.DeviceClass, error) {
 	panic("not implemented")
 }
-func (db *DB) GetDeviceClass(_ context.Context, id string) (result models.DeviceClass, exists bool, err error) {
+func (db *DB) GetDeviceClass(ctx context.Context, id string) (result models.DeviceClass, exists bool, err error) {
 	return get(id, db.deviceClasses)
 }
 func (db *DB) DeviceClassIsUsed(ctx context.Context, id string) (result bool, where []string, err error) {
 	panic("implement me")
 }
 
-func (db *DB) RemoveDeviceClasses(_ context.Context, ids []string, syncDeleteHandler func([]models.DeviceClass) error) error {
-	return delMany(ids, db.deviceClasses, syncDeleteHandler)
+func (db *DB) RemoveDeviceClasses(ctx context.Context, ids []string, syncDeleteHandler func([]models.DeviceClass, *models.AuditInfo) error) error {
+	return delMany(ctx, ids, db.deviceClasses, syncDeleteHandler)
 }

@@ -27,22 +27,22 @@ import (
 	"github.com/SENERGY-Platform/models/go/models"
 )
 
-func (db *DB) SetHub(ctx context.Context, hub model.HubWithConnectionState, syncHandler func(model.HubWithConnectionState) error) error {
-	return set(hub.Id, db.hubs, hub, syncHandler)
+func (db *DB) SetHub(ctx context.Context, hub model.HubWithConnectionState, syncHandler func(model.HubWithConnectionState, model.SyncAudit[model.HubWithConnectionState]) error) error {
+	return set(ctx, hub.Id, db.hubs, hub, syncHandler)
 }
 
-func (db *DB) RemoveHub(ctx context.Context, id string, syncDeleteHandler func(model.HubWithConnectionState) error) error {
-	return del(id, db.hubs, syncDeleteHandler)
+func (db *DB) RemoveHub(ctx context.Context, id string, syncDeleteHandler func(model.HubWithConnectionState, model.SyncAudit[model.HubWithConnectionState]) error) error {
+	return del(ctx, id, db.hubs, syncDeleteHandler)
 }
 
-func (db *DB) RetryHubSync(lockduration time.Duration, syncDeleteHandler func(model.HubWithConnectionState) error, syncHandler func(model.HubWithConnectionState) error) error {
+func (db *DB) RetryHubSync(lockduration time.Duration, syncDeleteHandler func(model.HubWithConnectionState, model.SyncAudit[model.HubWithConnectionState]) error, syncHandler func(model.HubWithConnectionState, model.SyncAudit[model.HubWithConnectionState]) error) error {
 	return nil
 }
 
-func (db *DB) GetHub(_ context.Context, id string) (hub model.HubWithConnectionState, exists bool, err error) {
+func (db *DB) GetHub(ctx context.Context, id string) (hub model.HubWithConnectionState, exists bool, err error) {
 	return get(id, db.hubs)
 }
-func (db *DB) GetHubsByDeviceId(_ context.Context, id string) (hubs []model.HubWithConnectionState, err error) {
+func (db *DB) GetHubsByDeviceId(ctx context.Context, id string) (hubs []model.HubWithConnectionState, err error) {
 	for i := range db.hubs {
 		for j := range db.hubs[i].DeviceIds {
 			if db.hubs[i].DeviceLocalIds[j] == id {
@@ -130,6 +130,6 @@ func (db *DB) DesyncUnknownHubs(ctx context.Context, knownHubs []string) (err er
 	return nil
 }
 
-func (db *DB) RemoveHubs(_ context.Context, ids []string, syncDeleteHandler func([]model.HubWithConnectionState) error) error {
-	return delMany(ids, db.hubs, syncDeleteHandler)
+func (db *DB) RemoveHubs(ctx context.Context, ids []string, syncDeleteHandler func([]model.HubWithConnectionState, *models.AuditInfo) error) error {
+	return delMany(ctx, ids, db.hubs, syncDeleteHandler)
 }

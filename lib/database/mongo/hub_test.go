@@ -53,13 +53,17 @@ func TestMongo_GetHubsByDeviceId(t *testing.T) {
 	}
 
 	timeout, _ := context.WithTimeout(ctx, 10*time.Second)
-	err = m.SetHub(timeout, model.HubWithConnectionState{Hub: models.Hub{Id: "hid1", Name: "h1", DeviceIds: []string{"a", "b"}}}, func(_ model.HubWithConnectionState) error { return nil })
+	err = m.SetHub(timeout, model.HubWithConnectionState{Hub: models.Hub{Id: "hid1", Name: "h1", DeviceIds: []string{"a", "b"}}}, func(_ model.HubWithConnectionState, _ model.SyncAudit[model.HubWithConnectionState]) error {
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	timeout, _ = context.WithTimeout(ctx, 10*time.Second)
-	err = m.SetHub(timeout, model.HubWithConnectionState{Hub: models.Hub{Id: "hid2", Name: "h2", DeviceIds: []string{"b", "c"}}}, func(_ model.HubWithConnectionState) error { return nil })
+	err = m.SetHub(timeout, model.HubWithConnectionState{Hub: models.Hub{Id: "hid2", Name: "h2", DeviceIds: []string{"b", "c"}}}, func(_ model.HubWithConnectionState, _ model.SyncAudit[model.HubWithConnectionState]) error {
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +116,9 @@ func TestMongo_SetHubConnectionStates_UpdatesStoredHubs(t *testing.T) {
 	defer timeoutCancel()
 
 	for _, id := range []string{"hid1", "hid2"} {
-		err = m.SetHub(timeout, model.HubWithConnectionState{Hub: models.Hub{Id: id, Name: id}}, func(_ model.HubWithConnectionState) error { return nil })
+		err = m.SetHub(timeout, model.HubWithConnectionState{Hub: models.Hub{Id: id, Name: id}}, func(_ model.HubWithConnectionState, _ model.SyncAudit[model.HubWithConnectionState]) error {
+			return nil
+		})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -83,7 +83,9 @@ func expectNormalizedExtendedDeviceType(t *testing.T, dt *models.DeviceType) {
 
 func extendedDeviceTestSetDevice(t *testing.T, ctrl *Controller, permClient client.Client, id string, deviceTypeId string) {
 	t.Helper()
-	err := ctrl.db.SetDevice(context.Background(), model.DeviceWithConnectionState{Device: models.Device{Id: id, LocalId: id, Name: id, OwnerId: graphTestUserId, DeviceTypeId: deviceTypeId}}, func(old, new model.DeviceWithConnectionState) error { return nil })
+	err := ctrl.db.SetDevice(context.Background(), model.DeviceWithConnectionState{Device: models.Device{Id: id, LocalId: id, Name: id, OwnerId: graphTestUserId, DeviceTypeId: deviceTypeId}}, func(old, new model.DeviceWithConnectionState, _ model.SyncAudit[model.DeviceWithConnectionState]) error {
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -82,12 +82,14 @@ type HubWithSyncInfo struct {
 	SyncInfo                     `bson:",inline"`
 }
 
-func (this *Mongo) SetHub(ctx context.Context, hub model.HubWithConnectionState, syncHandler func(model.HubWithConnectionState) error) (err error) {
+func (this *Mongo) SetHub(ctx context.Context, hub model.HubWithConnectionState, syncHandler func(model.HubWithConnectionState, model.SyncAudit[model.HubWithConnectionState]) error) (err error) {
 	timestamp := time.Now().Unix()
 	collection := this.hubCollection()
 	// the connection state is owned by SetHubConnectionState(s): an existing document is replaced only while
 	// its stored state is still the one written back, so a concurrent state change is never overwritten.
 	requestedState := hub.ConnectionState
+	var before bson.Raw
+	var token string
 	written := false
 	for attempt := 0; attempt < connectionStateWriteAttempts && !written; attempt++ {
 		old, exists, err := this.GetHub(ctx, hub.Id)
@@ -95,29 +97,32 @@ func (this *Mongo) SetHub(ctx context.Context, hub model.HubWithConnectionState,
 			return err
 		}
 		filter := bson.M{HubBson.Id: hub.Id}
-		opt := options.Replace().SetUpsert(true)
+		upsert := true
 		if exists {
 			hub.ConnectionState = old.ConnectionState
 			filter[NotDeletedFilterKey] = NotDeletedFilterValue
 			filter[HubBson.ConnectionState] = connectionStateFilter(old.ConnectionState)
 			// no upsert: a mismatch must lead to a retry, never to an insert
-			opt = options.Replace()
+			upsert = false
 		} else {
 			hub.ConnectionState = requestedState
 		}
 		beforeConnectionStateReplace(hub.Id)
-		result, err := collection.ReplaceOne(ctx, filter, HubWithSyncInfo{
+		var replaced bson.Raw
+		replaced, written, token, err = replaceWithAudit(ctx, collection, filter, HubWithSyncInfo{
 			HubWithConnectionState: hub,
 			SyncInfo: SyncInfo{
 				SyncTodo:          true,
 				SyncDelete:        false,
 				SyncUnixTimestamp: timestamp,
 			},
-		}, opt)
+		}, upsert)
 		if err != nil {
 			return err
 		}
-		written = result.MatchedCount > 0 || result.UpsertedCount > 0
+		if written {
+			before = replaced
+		}
 	}
 	if !written {
 		return fmt.Errorf("unable to set hub %v: connection state changed concurrently in %v attempts", hub.Id, connectionStateWriteAttempts)
@@ -126,12 +131,12 @@ func (this *Mongo) SetHub(ctx context.Context, hub model.HubWithConnectionState,
 	if err != nil {
 		err = nil
 	}
-	err = syncHandler(hub)
+	err = syncHandler(hub, syncAuditOfWrite[model.HubWithConnectionState](model.AuditInfoFromContext(ctx), before))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetHub::syncHandler %v, will be retried later\n", err))
 		return nil
 	}
-	err = this.setSynced(ctx, collection, HubBson.Id, hub.Id, timestamp)
+	err = this.setSynced(ctx, collection, HubBson.Id, hub.Id, timestamp, token)
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetHub::setSynced %v, will be retried later\n", err))
 		return nil
@@ -139,7 +144,7 @@ func (this *Mongo) SetHub(ctx context.Context, hub model.HubWithConnectionState,
 	return nil
 }
 
-func (this *Mongo) RemoveHub(ctx context.Context, id string, syncDeleteHandler func(model.HubWithConnectionState) error) error {
+func (this *Mongo) RemoveHub(ctx context.Context, id string, syncDeleteHandler func(model.HubWithConnectionState, model.SyncAudit[model.HubWithConnectionState]) error) error {
 	old, exists, err := this.GetHub(ctx, id)
 	if err != nil {
 		return err
@@ -156,7 +161,7 @@ func (this *Mongo) RemoveHub(ctx context.Context, id string, syncDeleteHandler f
 	if err != nil {
 		err = nil
 	}
-	err = syncDeleteHandler(old)
+	err = syncDeleteHandler(old, syncAuditOfRemove(ctx, old))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in RemoveHub::syncDeleteHandler %v, will be retried later\n", err))
 		return nil
@@ -169,7 +174,7 @@ func (this *Mongo) RemoveHub(ctx context.Context, id string, syncDeleteHandler f
 	return nil
 }
 
-func (this *Mongo) RetryHubSync(lockduration time.Duration, syncDeleteHandler func(model.HubWithConnectionState) error, syncHandler func(model.HubWithConnectionState) error) error {
+func (this *Mongo) RetryHubSync(lockduration time.Duration, syncDeleteHandler func(model.HubWithConnectionState, model.SyncAudit[model.HubWithConnectionState]) error, syncHandler func(model.HubWithConnectionState, model.SyncAudit[model.HubWithConnectionState]) error) error {
 	collection := this.hubCollection()
 	jobs, err := FetchSyncJobs[HubWithSyncInfo](collection, lockduration, FetchSyncJobsDefaultBatchSize)
 	if err != nil {
@@ -177,7 +182,7 @@ func (this *Mongo) RetryHubSync(lockduration time.Duration, syncDeleteHandler fu
 	}
 	for _, job := range jobs {
 		if job.SyncDelete {
-			err = syncDeleteHandler(job.HubWithConnectionState)
+			err = syncDeleteHandler(job.HubWithConnectionState, syncAuditOfDelete(job.SyncAudit, job.HubWithConnectionState))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryHubSync::syncDeleteHandler %v, will be retried later\n", err))
 				continue
@@ -189,13 +194,13 @@ func (this *Mongo) RetryHubSync(lockduration time.Duration, syncDeleteHandler fu
 				continue
 			}
 		} else if job.SyncTodo {
-			err = syncHandler(job.HubWithConnectionState)
+			err = syncHandler(job.HubWithConnectionState, syncAuditOfSet[model.HubWithConnectionState](job.SyncAudit))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryHubSync::syncHandler %v, will be retried later\n", err))
 				continue
 			}
 			ctx, _ := getTimeoutContext()
-			err = this.setSynced(ctx, collection, HubBson.Id, job.Id, job.SyncUnixTimestamp)
+			err = this.setSynced(ctx, collection, HubBson.Id, job.Id, job.SyncUnixTimestamp, job.SyncToken)
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryHubSync::setSynced %v, will be retried later\n", err))
 				continue
@@ -316,7 +321,7 @@ func (this *Mongo) DesyncUnknownHubs(ctx context.Context, knownHubs []string) (e
 }
 
 // RemoveHubs is the batch variant of the single remove method, see removeMany.
-func (this *Mongo) RemoveHubs(ctx context.Context, ids []string, syncDeleteHandler func([]model.HubWithConnectionState) error) error {
+func (this *Mongo) RemoveHubs(ctx context.Context, ids []string, syncDeleteHandler func([]model.HubWithConnectionState, *models.AuditInfo) error) error {
 	return removeMany(ctx, this.config.GetLogger(), "RemoveHubs", this.hubCollection(), HubBson.Id, ids,
 		func(elements []model.HubWithConnectionState, _ []string) error {
 			owners := make([]string, 0, len(elements))

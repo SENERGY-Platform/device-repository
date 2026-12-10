@@ -27,7 +27,7 @@ import (
 	"github.com/SENERGY-Platform/service-commons/pkg/jwt"
 )
 
-func (this *Controller) setAspectSyncHandler(ctx context.Context, aspect models.Aspect) (err error) {
+func (this *Controller) setAspectSyncHandler(ctx context.Context, aspect models.Aspect, syncAudit model.SyncAudit[models.Aspect]) (err error) {
 	descendentNodeIds := getDescendentNodeIds(aspect)
 	err = this.handleMovedSubAspects(ctx, aspect, descendentNodeIds)
 	if err != nil {
@@ -37,7 +37,7 @@ func (this *Controller) setAspectSyncHandler(ctx context.Context, aspect models.
 	if err != nil {
 		return err
 	}
-	err = this.publisher.PublishAspect(aspect)
+	err = this.publisher.PublishAspect(aspect, this.auditOrSystem(syncAudit.Audit), syncAudit.Previous)
 	if err != nil {
 		return err
 	}
@@ -46,7 +46,7 @@ func (this *Controller) setAspectSyncHandler(ctx context.Context, aspect models.
 
 func (this *Controller) setAspect(ctx context.Context, aspect models.Aspect) error {
 	ctx, _ = getTimeoutContext(ctx)
-	err := this.db.SetAspect(ctx, aspect, withContext(ctx, this.setAspectSyncHandler))
+	err := this.db.SetAspect(ctx, aspect, withContext2(ctx, this.setAspectSyncHandler))
 	if err != nil {
 		return err
 	}
@@ -117,6 +117,7 @@ func filterSubAspects(aspect models.Aspect, ids []string) models.Aspect {
 }
 
 func (this *Controller) SetAspect(ctx context.Context, token string, aspect models.Aspect) (result models.Aspect, err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	jwtToken, err := jwt.Parse(token)
 	if err != nil {
 		return result, err, http.StatusInternalServerError
@@ -147,6 +148,7 @@ func (this *Controller) SetAspect(ctx context.Context, token string, aspect mode
 }
 
 func (this *Controller) DeleteAspect(ctx context.Context, token string, id string) (err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	jwtToken, err := jwt.Parse(token)
 	if err != nil {
 		return err, http.StatusInternalServerError
@@ -165,13 +167,13 @@ func (this *Controller) DeleteAspect(ctx context.Context, token string, id strin
 	return nil, http.StatusOK
 }
 
-func (this *Controller) deleteAspectSyncHandler(ctx context.Context, aspect models.Aspect) (err error) {
+func (this *Controller) deleteAspectSyncHandler(ctx context.Context, aspect models.Aspect, syncAudit model.SyncAudit[models.Aspect]) (err error) {
 	ctx, _ = getTimeoutContext(ctx)
 	err = this.db.RemoveAspectNodesByRootId(ctx, aspect.Id)
 	if err != nil {
 		return err
 	}
-	err = this.publisher.PublishAspectDelete(aspect.Id)
+	err = this.publisher.PublishAspectDelete(aspect, this.auditOrSystem(syncAudit.Audit))
 	if err != nil {
 		return err
 	}
@@ -180,7 +182,7 @@ func (this *Controller) deleteAspectSyncHandler(ctx context.Context, aspect mode
 
 func (this *Controller) deleteAspect(ctx context.Context, id string) (err error) {
 	ctx, _ = getTimeoutContext(ctx)
-	err = this.db.RemoveAspect(ctx, id, withContext(ctx, this.deleteAspectSyncHandler))
+	err = this.db.RemoveAspect(ctx, id, withContext2(ctx, this.deleteAspectSyncHandler))
 	if err != nil {
 		return err
 	}
@@ -344,6 +346,7 @@ func (this *Controller) ValidateAspectDelete(ctx context.Context, id string) (er
 
 // DeleteAspects is the batch variant of DeleteAspect: all ids are checked before the first one is deleted.
 func (this *Controller) DeleteAspects(ctx context.Context, token string, ids []string) (err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	ids = removeDuplicates(ids)
 	if len(ids) == 0 {
 		return nil, http.StatusOK
@@ -358,14 +361,14 @@ func (this *Controller) DeleteAspects(ctx context.Context, token string, ids []s
 	}
 	ctx, cancel := getBatchTimeoutContext(ctx)
 	defer cancel()
-	err = this.db.RemoveAspects(ctx, ids, withContext(ctx, this.deleteAspectsSyncHandler))
+	err = this.db.RemoveAspects(ctx, ids, withContext2(ctx, this.deleteAspectsSyncHandler))
 	if err != nil {
 		return err, http.StatusInternalServerError
 	}
 	return nil, http.StatusOK
 }
 
-func (this *Controller) deleteAspectsSyncHandler(ctx context.Context, aspects []models.Aspect) (err error) {
+func (this *Controller) deleteAspectsSyncHandler(ctx context.Context, aspects []models.Aspect, audit *models.AuditInfo) (err error) {
 	ids := make([]string, 0, len(aspects))
 	for _, aspect := range aspects {
 		ctx, _ := getTimeoutContext(ctx)
@@ -375,5 +378,5 @@ func (this *Controller) deleteAspectsSyncHandler(ctx context.Context, aspects []
 		}
 		ids = append(ids, aspect.Id)
 	}
-	return this.publisher.PublishAspectDeletes(ids)
+	return this.publisher.PublishAspectDeletes(aspects, this.auditOrSystem(audit))
 }

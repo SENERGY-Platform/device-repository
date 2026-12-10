@@ -131,3 +131,10 @@ func withContext2[T any, U any](ctx context.Context, handler func(context.Contex
 		return handler(ctx, first, second)
 	}
 }
+
+// withContext3 is withContext for sync handlers with three parameters.
+func withContext3[T any, U any, V any](ctx context.Context, handler func(context.Context, T, U, V) error) func(T, U, V) error {
+	return func(first T, second U, third V) error {
+		return handler(ctx, first, second, third)
+	}
+}

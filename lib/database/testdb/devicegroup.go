@@ -26,9 +26,9 @@ import (
 	"github.com/SENERGY-Platform/models/go/models"
 )
 
-func (db *DB) SetDeviceGroup(ctx context.Context, deviceGroup models.DeviceGroup, syncHandler func(dg models.DeviceGroup, user string) error, user string) error {
-	return set(deviceGroup.Id, db.deviceGroups, deviceGroup, func(group models.DeviceGroup) error {
-		return syncHandler(group, user)
+func (db *DB) SetDeviceGroup(ctx context.Context, deviceGroup models.DeviceGroup, syncHandler func(dg models.DeviceGroup, user string, audit model.SyncAudit[models.DeviceGroup]) error, user string) error {
+	return set(ctx, deviceGroup.Id, db.deviceGroups, deviceGroup, func(group models.DeviceGroup, audit model.SyncAudit[models.DeviceGroup]) error {
+		return syncHandler(group, user, audit)
 	})
 }
 
@@ -36,19 +36,19 @@ func (db *DB) GetDeviceGroupSyncUser(ctx context.Context, deviceGroupId string) 
 	return "", false, nil
 }
 
-func (db *DB) RemoveDeviceGroup(ctx context.Context, id string, syncDeleteHandler func(models.DeviceGroup) error) error {
-	return del(id, db.deviceGroups, syncDeleteHandler)
+func (db *DB) RemoveDeviceGroup(ctx context.Context, id string, syncDeleteHandler func(models.DeviceGroup, model.SyncAudit[models.DeviceGroup]) error) error {
+	return del(ctx, id, db.deviceGroups, syncDeleteHandler)
 }
 
-func (db *DB) RetryDeviceGroupSync(lockduration time.Duration, syncDeleteHandler func(models.DeviceGroup) error, syncHandler func(dg models.DeviceGroup, user string) error) error {
+func (db *DB) RetryDeviceGroupSync(lockduration time.Duration, syncDeleteHandler func(models.DeviceGroup, model.SyncAudit[models.DeviceGroup]) error, syncHandler func(dg models.DeviceGroup, user string, audit model.SyncAudit[models.DeviceGroup]) error) error {
 	return nil
 }
 
-func (db *DB) GetDeviceGroup(_ context.Context, id string) (deviceGroup models.DeviceGroup, exists bool, err error) {
+func (db *DB) GetDeviceGroup(ctx context.Context, id string) (deviceGroup models.DeviceGroup, exists bool, err error) {
 	return get(id, db.deviceGroups)
 }
 
-func (db *DB) ListDeviceGroups(_ context.Context, options model.DeviceGroupListOptions) (result []models.DeviceGroup, total int64, err error) {
+func (db *DB) ListDeviceGroups(ctx context.Context, options model.DeviceGroupListOptions) (result []models.DeviceGroup, total int64, err error) {
 	return iterToSlice(maps.Values(db.deviceGroups)), int64(len(db.deviceGroups)), nil
 }
 
@@ -56,6 +56,6 @@ func (db *DB) DesyncUnknownDeviceGroups(ctx context.Context, knownDeviceGroups [
 	return nil
 }
 
-func (db *DB) RemoveDeviceGroups(_ context.Context, ids []string, syncDeleteHandler func([]models.DeviceGroup) error) error {
-	return delMany(ids, db.deviceGroups, syncDeleteHandler)
+func (db *DB) RemoveDeviceGroups(ctx context.Context, ids []string, syncDeleteHandler func([]models.DeviceGroup, *models.AuditInfo) error) error {
+	return delMany(ctx, ids, db.deviceGroups, syncDeleteHandler)
 }

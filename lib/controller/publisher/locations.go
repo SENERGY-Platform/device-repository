@@ -31,17 +31,21 @@ type LocationCommand struct {
 	Id       string          `json:"id"`
 	Location models.Location `json:"location"`
 
+	// Audit says who triggered the change and when. Previous is the state before the change, it is empty for new resources.
+	Audit    *models.AuditInfo `json:"audit,omitempty"`
+	Previous *models.Location  `json:"previous,omitempty"`
+
 	//field has been removed but can still exist as value in kafka
 	//StrictWaitBeforeDone bool          `json:"strict_wait_before_done"`
 }
 
-func (this *Publisher) PublishLocation(Location models.Location) (err error) {
-	cmd := LocationCommand{Command: "PUT", Id: Location.Id, Location: Location}
+func (this *Publisher) PublishLocation(Location models.Location, audit *models.AuditInfo, previous *models.Location) (err error) {
+	cmd := LocationCommand{Command: "PUT", Id: Location.Id, Location: Location, Audit: audit, Previous: previous}
 	return this.PublishLocationCommand(cmd)
 }
 
-func (this *Publisher) PublishLocationDelete(id string) error {
-	cmd := LocationCommand{Command: "DELETE", Id: id}
+func (this *Publisher) PublishLocationDelete(old models.Location, audit *models.AuditInfo) error {
+	cmd := LocationCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old}
 	return this.PublishLocationCommand(cmd)
 }
 
@@ -67,10 +71,10 @@ func (this *Publisher) PublishLocationCommand(cmd LocationCommand) error {
 }
 
 // PublishLocationDeletes publishes the same messages as PublishLocationDelete would for each element, but with a single write.
-func (this *Publisher) PublishLocationDeletes(ids []string) error {
-	cmds := make([]LocationCommand, 0, len(ids))
-	for _, id := range ids {
-		cmds = append(cmds, LocationCommand{Command: "DELETE", Id: id})
+func (this *Publisher) PublishLocationDeletes(olds []models.Location, audit *models.AuditInfo) error {
+	cmds := make([]LocationCommand, 0, len(olds))
+	for _, old := range olds {
+		cmds = append(cmds, LocationCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old})
 	}
 	return writeCommands(this.config.GetLogger(), this.locations, "location", cmds, func(cmd LocationCommand) string { return cmd.Id })
 }

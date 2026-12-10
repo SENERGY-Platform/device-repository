@@ -27,15 +27,15 @@ import (
 	"github.com/SENERGY-Platform/models/go/models"
 )
 
-func (db *DB) SetAspect(ctx context.Context, aspect models.Aspect, syncHandler func(models.Aspect) error) error {
-	return set(aspect.Id, db.aspects, aspect, syncHandler)
+func (db *DB) SetAspect(ctx context.Context, aspect models.Aspect, syncHandler func(models.Aspect, model.SyncAudit[models.Aspect]) error) error {
+	return set(ctx, aspect.Id, db.aspects, aspect, syncHandler)
 }
 
-func (db *DB) RemoveAspect(ctx context.Context, id string, syncDeleteHandler func(models.Aspect) error) error {
-	return del(id, db.aspects, syncDeleteHandler)
+func (db *DB) RemoveAspect(ctx context.Context, id string, syncDeleteHandler func(models.Aspect, model.SyncAudit[models.Aspect]) error) error {
+	return del(ctx, id, db.aspects, syncDeleteHandler)
 }
 
-func (db *DB) RetryAspectSync(lockduration time.Duration, syncDeleteHandler func(models.Aspect) error, syncHandler func(models.Aspect) error) error {
+func (db *DB) RetryAspectSync(lockduration time.Duration, syncDeleteHandler func(models.Aspect, model.SyncAudit[models.Aspect]) error, syncHandler func(models.Aspect, model.SyncAudit[models.Aspect]) error) error {
 	return nil
 }
 
@@ -55,16 +55,16 @@ func (db *DB) ListAspects(ctx context.Context, options model.AspectListOptions) 
 	return result[offset:min(len(result), int(offset+limit))], int64(len(result)), nil
 }
 
-func (db *DB) GetAspect(_ context.Context, id string) (result models.Aspect, exists bool, err error) {
+func (db *DB) GetAspect(ctx context.Context, id string) (result models.Aspect, exists bool, err error) {
 	return get(id, db.aspects)
 }
 func (db *DB) ListAllAspects(_ context.Context) ([]models.Aspect, error) {
 	return iterToSlice(maps.Values(db.aspects)), nil
 }
-func (db *DB) ListAspectsWithMeasuringFunction(_ context.Context, ancestors bool, descendants bool) ([]models.Aspect, error) {
+func (db *DB) ListAspectsWithMeasuringFunction(ctx context.Context, ancestors bool, descendants bool) ([]models.Aspect, error) {
 	panic("not implemented")
 }
-func (db *DB) ListAspectsWithControllingFunction(_ context.Context, ancestors bool, descendants bool) ([]models.Aspect, error) {
+func (db *DB) ListAspectsWithControllingFunction(ctx context.Context, ancestors bool, descendants bool) ([]models.Aspect, error) {
 	panic("not implemented")
 }
 
@@ -73,6 +73,6 @@ func (db *DB) AspectIsUsed(ctx context.Context, id string) (result bool, where [
 	panic("implement me")
 }
 
-func (db *DB) RemoveAspects(_ context.Context, ids []string, syncDeleteHandler func([]models.Aspect) error) error {
-	return delMany(ids, db.aspects, syncDeleteHandler)
+func (db *DB) RemoveAspects(ctx context.Context, ids []string, syncDeleteHandler func([]models.Aspect, *models.AuditInfo) error) error {
+	return delMany(ctx, ids, db.aspects, syncDeleteHandler)
 }

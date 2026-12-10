@@ -112,6 +112,7 @@ func (this *Controller) ReadThing(ctx context.Context, token string, id string) 
 }
 
 func (this *Controller) SetThing(ctx context.Context, token string, thing models.Thing) (result models.Thing, err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	jwtToken, err := jwt.Parse(token)
 	if err != nil {
 		return result, err, http.StatusInternalServerError
@@ -208,7 +209,7 @@ func (this *Controller) editThing(ctx context.Context, id string, edit func(stor
 		}
 		this.config.GetLogger().Debug("create/update thing", "id", updated.Id, "revision", revision)
 		writeCtx, _ := getTimeoutContext(ctx)
-		swapped, err := this.db.SetThingIfRevision(writeCtx, updated, revision, withContext(writeCtx, this.setThingSyncHandler))
+		swapped, err := this.db.SetThingIfRevision(writeCtx, updated, revision, withContext2(writeCtx, this.setThingSyncHandler))
 		if err != nil {
 			return updated, err, http.StatusInternalServerError
 		}
@@ -222,18 +223,19 @@ func (this *Controller) editThing(ctx context.Context, id string, edit func(stor
 func (this *Controller) setThing(ctx context.Context, thing models.Thing) (err error) {
 	this.config.GetLogger().Debug("create/update thing", "id", thing.Id)
 	ctx, _ = getTimeoutContext(ctx)
-	return this.db.SetThing(ctx, thing, withContext(ctx, this.setThingSyncHandler))
+	return this.db.SetThing(ctx, thing, withContext2(ctx, this.setThingSyncHandler))
 }
 
-func (this *Controller) setThingSyncHandler(ctx context.Context, thing models.Thing) (err error) {
+func (this *Controller) setThingSyncHandler(ctx context.Context, thing models.Thing, syncAudit model.SyncAudit[models.Thing]) (err error) {
 	err = this.EnsureInitialRights(ctx, this.config.ThingTopic, thing.Id, thing.OwnerId)
 	if err != nil {
 		return fmt.Errorf("unable to ensure initial thing permissions: %w", err)
 	}
-	return this.publisher.PublishThing(thing)
+	return this.publisher.PublishThing(thing, this.auditOrSystem(syncAudit.Audit), syncAudit.Previous)
 }
 
 func (this *Controller) DeleteThing(ctx context.Context, token string, id string) (error, int) {
+	ctx = this.withAudit(ctx, token)
 	ctx, _ = getTimeoutContext(ctx)
 	_, exists, err := this.db.GetThing(ctx, id)
 	if err != nil {
@@ -258,10 +260,13 @@ func (this *Controller) DeleteThing(ctx context.Context, token string, id string
 
 func (this *Controller) deleteThing(ctx context.Context, id string) error {
 	ctx, _ = getTimeoutContext(ctx)
-	return this.db.RemoveThing(ctx, id, withContext(ctx, this.deleteThingSyncHandler))
+	return this.db.RemoveThing(ctx, id, withContext2(ctx, this.deleteThingSyncHandler))
 }
 
-func (this *Controller) deleteThingSyncHandler(ctx context.Context, old models.Thing) (err error) {
+func (this *Controller) deleteThingSyncHandler(ctx context.Context, old models.Thing, syncAudit model.SyncAudit[models.Thing]) (err error) {
+	//the graphs that contained the thing change as a consequence of the delete
+	audit := this.auditOrSystem(syncAudit.Audit)
+	ctx = this.cascadeContext(ctx, audit)
 	err = this.removeResourceFromGraphs(ctx, models.GraphResourceTypeThing, old.Id)
 	if err != nil {
 		return err
@@ -270,7 +275,7 @@ func (this *Controller) deleteThingSyncHandler(ctx context.Context, old models.T
 	if err != nil {
 		return err
 	}
-	return this.publisher.PublishThingDelete(old.Id)
+	return this.publisher.PublishThingDelete(old, audit)
 }
 
 // checkThingWriteAccess loads the thing for a change of its device links. Admins may write every thing.
@@ -375,6 +380,7 @@ func endThingDeviceLinkAt(link models.ThingDeviceLink, until time.Time, untilVal
 }
 
 func (this *Controller) AddThingDeviceLink(ctx context.Context, token string, thingId string, create model.ThingDeviceLinkCreate) (result models.Thing, err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	ctx, _ = getTimeoutContext(ctx)
 	_, err, code = this.checkThingWriteAccess(ctx, token, thingId)
 	if err != nil {
@@ -485,6 +491,7 @@ func graphNodesCoexist(graph models.Graph, thingId string, link models.ThingDevi
 }
 
 func (this *Controller) EndThingDeviceLink(ctx context.Context, token string, thingId string, linkId string, end model.ThingDeviceLinkEnd) (result models.Thing, err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	ctx, _ = getTimeoutContext(ctx)
 	_, err, code = this.checkThingWriteAccess(ctx, token, thingId)
 	if err != nil {
@@ -568,6 +575,7 @@ func (this *Controller) endOpenThingLinksOfDevice(ctx context.Context, deviceId 
 // DeleteThings is the batch variant of DeleteThing: the rights of all existing ids are checked before the first one is deleted.
 // Unknown ids are ignored.
 func (this *Controller) DeleteThings(ctx context.Context, token string, ids []string) (err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	ids = removeDuplicates(ids)
 	if len(ids) == 0 {
 		return nil, http.StatusOK
@@ -586,14 +594,16 @@ func (this *Controller) DeleteThings(ctx context.Context, token string, ids []st
 	if err != nil {
 		return err, code
 	}
-	err = this.db.RemoveThings(ctx, existing, withContext(ctx, this.deleteThingsSyncHandler))
+	err = this.db.RemoveThings(ctx, existing, withContext2(ctx, this.deleteThingsSyncHandler))
 	if err != nil {
 		return err, http.StatusInternalServerError
 	}
 	return nil, http.StatusOK
 }
 
-func (this *Controller) deleteThingsSyncHandler(ctx context.Context, olds []models.Thing) (err error) {
+func (this *Controller) deleteThingsSyncHandler(ctx context.Context, olds []models.Thing, audit *models.AuditInfo) (err error) {
+	audit = this.auditOrSystem(audit)
+	ctx = this.cascadeContext(ctx, audit)
 	ids := make([]string, 0, len(olds))
 	for _, old := range olds {
 		ids = append(ids, old.Id)
@@ -606,7 +616,7 @@ func (this *Controller) deleteThingsSyncHandler(ctx context.Context, olds []mode
 	if err != nil {
 		return err
 	}
-	return this.publisher.PublishThingDeletes(ids)
+	return this.publisher.PublishThingDeletes(olds, this.auditOrSystem(audit))
 }
 
 // SwapThingDeviceLink ends the open link of a thing at the given instant and starts a link to a device from there,
@@ -617,6 +627,7 @@ func (this *Controller) deleteThingsSyncHandler(ctx context.Context, olds []mode
 // elsewhere from the instant on, and the thing and the device may not share a graph then.
 // Needs write on the thing and read on the device.
 func (this *Controller) SwapThingDeviceLink(ctx context.Context, token string, thingId string, linkId string, swap model.ThingDeviceLinkSwap) (result models.Thing, err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	ctx, _ = getTimeoutContext(ctx)
 	_, err, code = this.checkThingWriteAccess(ctx, token, thingId)
 	if err != nil {

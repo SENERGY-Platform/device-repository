@@ -234,8 +234,8 @@ func testConceptFunctionsMigration(
 	}
 	defer db.Disconnect()
 
-	noSync := func(models.Concept) error { return nil }
-	noFunctionSync := func(models.Function) error { return nil }
+	noSync := func(models.Concept, model.SyncAudit[models.Concept]) error { return nil }
+	noFunctionSync := func(models.Function, model.SyncAudit[models.Function]) error { return nil }
 
 	const (
 		withoutFunctions     = models.URN_PREFIX + "concept:migration-none"

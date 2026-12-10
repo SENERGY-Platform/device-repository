@@ -27,21 +27,21 @@ import (
 	"github.com/SENERGY-Platform/models/go/models"
 )
 
-func (db *DB) SetLocation(ctx context.Context, location models.Location, syncHandler func(l models.Location, user string) error, user string) error {
-	return set(location.Id, db.locations, location, func(location models.Location) error {
-		return syncHandler(location, user)
+func (db *DB) SetLocation(ctx context.Context, location models.Location, syncHandler func(l models.Location, user string, audit model.SyncAudit[models.Location]) error, user string) error {
+	return set(ctx, location.Id, db.locations, location, func(location models.Location, audit model.SyncAudit[models.Location]) error {
+		return syncHandler(location, user, audit)
 	})
 }
 
-func (db *DB) RemoveLocation(ctx context.Context, id string, syncDeleteHandler func(models.Location) error) error {
-	return del(id, db.locations, syncDeleteHandler)
+func (db *DB) RemoveLocation(ctx context.Context, id string, syncDeleteHandler func(models.Location, model.SyncAudit[models.Location]) error) error {
+	return del(ctx, id, db.locations, syncDeleteHandler)
 }
 
-func (db *DB) RetryLocationSync(lockduration time.Duration, syncDeleteHandler func(models.Location) error, syncHandler func(l models.Location, user string) error) error {
+func (db *DB) RetryLocationSync(lockduration time.Duration, syncDeleteHandler func(models.Location, model.SyncAudit[models.Location]) error, syncHandler func(l models.Location, user string, audit model.SyncAudit[models.Location]) error) error {
 	return nil
 }
 
-func (db *DB) GetLocation(_ context.Context, id string) (result models.Location, exists bool, err error) {
+func (db *DB) GetLocation(ctx context.Context, id string) (result models.Location, exists bool, err error) {
 	return get(id, db.locations)
 }
 
@@ -105,6 +105,6 @@ func (db *DB) DesyncUnknownLocations(ctx context.Context, knownLocations []strin
 	return nil
 }
 
-func (db *DB) RemoveLocations(_ context.Context, ids []string, syncDeleteHandler func([]models.Location) error) error {
-	return delMany(ids, db.locations, syncDeleteHandler)
+func (db *DB) RemoveLocations(ctx context.Context, ids []string, syncDeleteHandler func([]models.Location, *models.AuditInfo) error) error {
+	return delMany(ctx, ids, db.locations, syncDeleteHandler)
 }

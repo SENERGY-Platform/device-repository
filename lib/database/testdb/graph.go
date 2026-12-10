@@ -25,14 +25,12 @@ import (
 	"github.com/SENERGY-Platform/models/go/models"
 )
 
-func (db *DB) SetGraph(ctx context.Context, graph models.Graph, syncHandler func(models.Graph) error) error {
+func (db *DB) SetGraph(ctx context.Context, graph models.Graph, syncHandler func(models.Graph, model.SyncAudit[models.Graph]) error) error {
 	db.graphRevisions[graph.Id]++
-	return set(graph.Id, db.graphs, graph, func(graph models.Graph) error {
-		return syncHandler(graph)
-	})
+	return set(ctx, graph.Id, db.graphs, graph, syncHandler)
 }
 
-func (db *DB) SetGraphIfRevision(ctx context.Context, graph models.Graph, revision int64, syncHandler func(models.Graph) error) (swapped bool, err error) {
+func (db *DB) SetGraphIfRevision(ctx context.Context, graph models.Graph, revision int64, syncHandler func(models.Graph, model.SyncAudit[models.Graph]) error) (swapped bool, err error) {
 	if db.graphRevisions[graph.Id] != revision {
 		return false, nil
 	}
@@ -44,8 +42,8 @@ func (db *DB) GetGraphWithRevision(ctx context.Context, id string) (graph models
 	return graph, db.graphRevisions[id], exists, err
 }
 
-func (db *DB) RemoveGraph(ctx context.Context, id string, syncDeleteHandler func(models.Graph) error) error {
-	return del(id, db.graphs, syncDeleteHandler)
+func (db *DB) RemoveGraph(ctx context.Context, id string, syncDeleteHandler func(models.Graph, model.SyncAudit[models.Graph]) error) error {
+	return del(ctx, id, db.graphs, syncDeleteHandler)
 }
 
 func (db *DB) GetGraph(ctx context.Context, id string) (graph models.Graph, exists bool, err error) {
@@ -56,7 +54,7 @@ func (db *DB) ListGraphs(ctx context.Context, listOptions model.GraphListOptions
 	return iterToSlice(maps.Values(db.graphs)), int64(len(db.graphs)), nil
 }
 
-func (db *DB) RetryGraphSync(lockduration time.Duration, syncDeleteHandler func(models.Graph) error, syncHandler func(models.Graph) error) error {
+func (db *DB) RetryGraphSync(lockduration time.Duration, syncDeleteHandler func(models.Graph, model.SyncAudit[models.Graph]) error, syncHandler func(models.Graph, model.SyncAudit[models.Graph]) error) error {
 	return nil
 }
 
@@ -64,6 +62,6 @@ func (db *DB) DesyncUnknownGraphs(ctx context.Context, knownGraphs []string) (er
 	return nil
 }
 
-func (db *DB) RemoveGraphs(_ context.Context, ids []string, syncDeleteHandler func([]models.Graph) error) error {
-	return delMany(ids, db.graphs, syncDeleteHandler)
+func (db *DB) RemoveGraphs(ctx context.Context, ids []string, syncDeleteHandler func([]models.Graph, *models.AuditInfo) error) error {
+	return delMany(ctx, ids, db.graphs, syncDeleteHandler)
 }

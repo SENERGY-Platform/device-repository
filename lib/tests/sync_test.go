@@ -21,6 +21,7 @@ import (
 	"errors"
 	"github.com/SENERGY-Platform/device-repository/v3/lib/configuration"
 	"github.com/SENERGY-Platform/device-repository/v3/lib/database/mongo"
+	"github.com/SENERGY-Platform/device-repository/v3/lib/model"
 	"github.com/SENERGY-Platform/device-repository/v3/lib/tests/docker"
 	"github.com/SENERGY-Platform/models/go/models"
 	"sync"
@@ -57,7 +58,7 @@ func TestSync(t *testing.T) {
 
 	t.Run("create", func(t *testing.T) {
 		t.Run("successful", func(t *testing.T) {
-			err = db.SetProtocol(ctx, models.Protocol{Id: "p1"}, func(protocol models.Protocol) error {
+			err = db.SetProtocol(ctx, models.Protocol{Id: "p1"}, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				return nil
 			})
 			if err != nil {
@@ -67,7 +68,7 @@ func TestSync(t *testing.T) {
 		})
 
 		t.Run("failed", func(t *testing.T) {
-			err = db.SetProtocol(ctx, models.Protocol{Id: "p2"}, func(protocol models.Protocol) error {
+			err = db.SetProtocol(ctx, models.Protocol{Id: "p2"}, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				return errors.New("error")
 			})
 			if err != nil {
@@ -77,11 +78,11 @@ func TestSync(t *testing.T) {
 		})
 
 		t.Run("early retry", func(t *testing.T) {
-			err = db.RetryProtocolSync(time.Second, func(protocol models.Protocol) error {
+			err = db.RetryProtocolSync(time.Second, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				err := errors.New("unexpected delete retry")
 				t.Error(err)
 				return err
-			}, func(protocol models.Protocol) error {
+			}, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				err := errors.New("protocol sync early retry")
 				t.Error(err)
 				return err
@@ -96,11 +97,11 @@ func TestSync(t *testing.T) {
 
 		t.Run("retry", func(t *testing.T) {
 			inFErr := errors.New("missing retry")
-			err = db.RetryProtocolSync(time.Second, func(protocol models.Protocol) error {
+			err = db.RetryProtocolSync(time.Second, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				err := errors.New("unexpected delete retry")
 				t.Error(err)
 				return err
-			}, func(protocol models.Protocol) error {
+			}, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				inFErr = nil
 				if protocol.Id != "p2" {
 					inFErr = errors.New("unexpected protocol id in retry")
@@ -121,11 +122,11 @@ func TestSync(t *testing.T) {
 		time.Sleep(2 * time.Second)
 
 		t.Run("no new retries needed", func(t *testing.T) {
-			err = db.RetryProtocolSync(time.Second, func(protocol models.Protocol) error {
+			err = db.RetryProtocolSync(time.Second, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				err := errors.New("unexpected delete retry")
 				t.Error(err)
 				return err
-			}, func(protocol models.Protocol) error {
+			}, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				err := errors.New("protocol sync early retry")
 				t.Error(err)
 				return err
@@ -139,7 +140,7 @@ func TestSync(t *testing.T) {
 
 	t.Run("update", func(t *testing.T) {
 		t.Run("successful", func(t *testing.T) {
-			err = db.SetProtocol(ctx, models.Protocol{Id: "p2", Name: "p2"}, func(protocol models.Protocol) error {
+			err = db.SetProtocol(ctx, models.Protocol{Id: "p2", Name: "p2"}, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				return nil
 			})
 			if err != nil {
@@ -149,7 +150,7 @@ func TestSync(t *testing.T) {
 		})
 
 		t.Run("failed", func(t *testing.T) {
-			err = db.SetProtocol(ctx, models.Protocol{Id: "p1", Name: "p1"}, func(protocol models.Protocol) error {
+			err = db.SetProtocol(ctx, models.Protocol{Id: "p1", Name: "p1"}, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				return errors.New("error")
 			})
 			if err != nil {
@@ -159,11 +160,11 @@ func TestSync(t *testing.T) {
 		})
 
 		t.Run("early retry", func(t *testing.T) {
-			err = db.RetryProtocolSync(time.Second, func(protocol models.Protocol) error {
+			err = db.RetryProtocolSync(time.Second, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				err := errors.New("unexpected delete retry")
 				t.Error(err)
 				return err
-			}, func(protocol models.Protocol) error {
+			}, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				err := errors.New("protocol sync early retry")
 				t.Error(err)
 				return err
@@ -178,11 +179,11 @@ func TestSync(t *testing.T) {
 
 		t.Run("retry", func(t *testing.T) {
 			inFErr := errors.New("missing retry")
-			err = db.RetryProtocolSync(time.Second, func(protocol models.Protocol) error {
+			err = db.RetryProtocolSync(time.Second, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				err := errors.New("unexpected delete retry")
 				t.Error(err)
 				return err
-			}, func(protocol models.Protocol) error {
+			}, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				inFErr = nil
 				if protocol.Id != "p1" {
 					inFErr = errors.New("unexpected protocol id in retry")
@@ -203,11 +204,11 @@ func TestSync(t *testing.T) {
 		time.Sleep(2 * time.Second)
 
 		t.Run("no new retries needed", func(t *testing.T) {
-			err = db.RetryProtocolSync(time.Second, func(protocol models.Protocol) error {
+			err = db.RetryProtocolSync(time.Second, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				err := errors.New("unexpected delete retry")
 				t.Error(err)
 				return err
-			}, func(protocol models.Protocol) error {
+			}, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				err := errors.New("protocol sync early retry")
 				t.Error(err)
 				return err
@@ -232,7 +233,7 @@ func TestSync(t *testing.T) {
 			}
 		})
 		t.Run("successful", func(t *testing.T) {
-			err = db.RemoveProtocol(ctx, "p1", func(protocol models.Protocol) error {
+			err = db.RemoveProtocol(ctx, "p1", func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				return nil
 			})
 			if err != nil {
@@ -254,7 +255,7 @@ func TestSync(t *testing.T) {
 		})
 
 		t.Run("failed", func(t *testing.T) {
-			err = db.RemoveProtocol(ctx, "p2", func(protocol models.Protocol) error {
+			err = db.RemoveProtocol(ctx, "p2", func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				return errors.New("error")
 			})
 			if err != nil {
@@ -276,11 +277,11 @@ func TestSync(t *testing.T) {
 		})
 
 		t.Run("early retry", func(t *testing.T) {
-			err = db.RetryProtocolSync(time.Second, func(protocol models.Protocol) error {
+			err = db.RetryProtocolSync(time.Second, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				err := errors.New("protocol sync early retry")
 				t.Error(err)
 				return err
-			}, func(protocol models.Protocol) error {
+			}, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				err := errors.New("unexpected update retry")
 				t.Error(err)
 				return err
@@ -295,14 +296,14 @@ func TestSync(t *testing.T) {
 
 		t.Run("retry", func(t *testing.T) {
 			inFErr := errors.New("missing retry")
-			err = db.RetryProtocolSync(time.Second, func(protocol models.Protocol) error {
+			err = db.RetryProtocolSync(time.Second, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				inFErr = nil
 				if protocol.Id != "p2" {
 					inFErr = errors.New("unexpected protocol id in retry")
 					t.Error(inFErr)
 				}
 				return nil
-			}, func(protocol models.Protocol) error {
+			}, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				err := errors.New("unexpected update retry")
 				t.Error(err)
 				return err
@@ -320,11 +321,11 @@ func TestSync(t *testing.T) {
 		time.Sleep(2 * time.Second)
 
 		t.Run("no new retries needed", func(t *testing.T) {
-			err = db.RetryProtocolSync(time.Second, func(protocol models.Protocol) error {
+			err = db.RetryProtocolSync(time.Second, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				err := errors.New("protocol sync early retry")
 				t.Error(err)
 				return err
-			}, func(protocol models.Protocol) error {
+			}, func(protocol models.Protocol, _ model.SyncAudit[models.Protocol]) error {
 				err := errors.New("unexpected update retry")
 				t.Error(err)
 				return err

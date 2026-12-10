@@ -145,6 +145,8 @@ func getProducer(ctx context.Context, broker string, topic string, logger *slog.
 		BatchSize:   1,
 		Balancer:    &KeySeparationBalancer{SubBalancer: &kafka.Hash{}, Seperator: "/"},
 		Compression: kafka.Snappy,
+		// the audit log reads these messages: a write counts only after the brokers have acknowledged it
+		RequiredAcks: kafka.RequireAll,
 	}
 	go func() {
 		<-ctx.Done()

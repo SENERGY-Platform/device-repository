@@ -44,7 +44,7 @@ func (db *DB) GetDeviceTypeIdsByFilterCriteria(ctx context.Context, criteria []m
 	panic("not implemented")
 }
 
-func (db *DB) GetConfigurableCandidates(_ context.Context, serviceId string) (result []model.DeviceTypeCriteria, err error) {
+func (db *DB) GetConfigurableCandidates(ctx context.Context, serviceId string) (result []model.DeviceTypeCriteria, err error) {
 	panic("not implemented")
 }
 

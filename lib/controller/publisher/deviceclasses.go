@@ -31,17 +31,21 @@ type DeviceClassCommand struct {
 	Id          string             `json:"id"`
 	DeviceClass models.DeviceClass `json:"device_class"`
 
+	// Audit says who triggered the change and when. Previous is the state before the change, it is empty for new resources.
+	Audit    *models.AuditInfo   `json:"audit,omitempty"`
+	Previous *models.DeviceClass `json:"previous,omitempty"`
+
 	//field has been removed but can still exist as value in kafka
 	//StrictWaitBeforeDone bool          `json:"strict_wait_before_done"`
 }
 
-func (this *Publisher) PublishDeviceClass(deviceClass models.DeviceClass) (err error) {
-	cmd := DeviceClassCommand{Command: "PUT", Id: deviceClass.Id, DeviceClass: deviceClass}
+func (this *Publisher) PublishDeviceClass(deviceClass models.DeviceClass, audit *models.AuditInfo, previous *models.DeviceClass) (err error) {
+	cmd := DeviceClassCommand{Command: "PUT", Id: deviceClass.Id, DeviceClass: deviceClass, Audit: audit, Previous: previous}
 	return this.PublishDeviceClassCommand(cmd)
 }
 
-func (this *Publisher) PublishDeviceClassDelete(id string) error {
-	cmd := DeviceClassCommand{Command: "DELETE", Id: id}
+func (this *Publisher) PublishDeviceClassDelete(old models.DeviceClass, audit *models.AuditInfo) error {
+	cmd := DeviceClassCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old}
 	return this.PublishDeviceClassCommand(cmd)
 }
 
@@ -67,10 +71,10 @@ func (this *Publisher) PublishDeviceClassCommand(cmd DeviceClassCommand) error {
 }
 
 // PublishDeviceClassDeletes publishes the same messages as PublishDeviceClassDelete would for each element, but with a single write.
-func (this *Publisher) PublishDeviceClassDeletes(ids []string) error {
-	cmds := make([]DeviceClassCommand, 0, len(ids))
-	for _, id := range ids {
-		cmds = append(cmds, DeviceClassCommand{Command: "DELETE", Id: id})
+func (this *Publisher) PublishDeviceClassDeletes(olds []models.DeviceClass, audit *models.AuditInfo) error {
+	cmds := make([]DeviceClassCommand, 0, len(olds))
+	for _, old := range olds {
+		cmds = append(cmds, DeviceClassCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old})
 	}
 	return writeCommands(this.config.GetLogger(), this.deviceclasses, "device-class", cmds, func(cmd DeviceClassCommand) string { return cmd.Id })
 }

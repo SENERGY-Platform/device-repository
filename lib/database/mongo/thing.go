@@ -163,14 +163,14 @@ func (this *Mongo) GetThingWithRevision(ctx context.Context, id string) (thing m
 	return doc.Thing, doc.Revision, true, nil
 }
 
-func (this *Mongo) SetThing(ctx context.Context, thing models.Thing, syncHandler func(models.Thing) error) error {
+func (this *Mongo) SetThing(ctx context.Context, thing models.Thing, syncHandler func(models.Thing, model.SyncAudit[models.Thing]) error) error {
 	_, err := this.replaceThing(ctx, bson.M{ThingBson.Id: thing.Id}, 0, thing, syncHandler)
 	return err
 }
 
 // SetThingIfRevision writes the thing only if the stored thing still has the revision that GetThingWithRevision answered
 // (0 if it did not exist). Otherwise nothing is written and swapped is false, like SetGraphIfRevision.
-func (this *Mongo) SetThingIfRevision(ctx context.Context, thing models.Thing, revision int64, syncHandler func(models.Thing) error) (swapped bool, err error) {
+func (this *Mongo) SetThingIfRevision(ctx context.Context, thing models.Thing, revision int64, syncHandler func(models.Thing, model.SyncAudit[models.Thing]) error) (swapped bool, err error) {
 	filter := bson.M{ThingBson.Id: thing.Id, "revision": revision}
 	if revision == 0 {
 		//no thing, a thing written before revisions existed, or one that is deleted and waits for its cleanup
@@ -182,7 +182,7 @@ func (this *Mongo) SetThingIfRevision(ctx context.Context, thing models.Thing, r
 	return this.replaceThing(ctx, filter, revision, thing, syncHandler)
 }
 
-func (this *Mongo) replaceThing(ctx context.Context, filter bson.M, oldRevision int64, thing models.Thing, syncHandler func(models.Thing) error) (swapped bool, err error) {
+func (this *Mongo) replaceThing(ctx context.Context, filter bson.M, oldRevision int64, thing models.Thing, syncHandler func(models.Thing, model.SyncAudit[models.Thing]) error) (swapped bool, err error) {
 	now := time.Now()
 	timestamp := now.Unix()
 	revision := now.UnixNano()
@@ -190,7 +190,7 @@ func (this *Mongo) replaceThing(ctx context.Context, filter bson.M, oldRevision 
 		revision = oldRevision + 1
 	}
 	collection := this.thingCollection()
-	_, err = collection.ReplaceOne(ctx, filter, ThingWithSyncInfo{
+	before, _, token, err := replaceWithAudit(ctx, collection, filter, ThingWithSyncInfo{
 		Thing: thing,
 		SyncInfo: SyncInfo{
 			SyncTodo:          true,
@@ -198,7 +198,7 @@ func (this *Mongo) replaceThing(ctx context.Context, filter bson.M, oldRevision 
 			SyncUnixTimestamp: timestamp,
 		},
 		Revision: revision,
-	}, options.Replace().SetUpsert(true))
+	}, true)
 	if mongo.IsDuplicateKeyError(err) {
 		//the filter did not match an existing thing, so the upsert ran into it
 		return false, nil
@@ -210,12 +210,12 @@ func (this *Mongo) replaceThing(ctx context.Context, filter bson.M, oldRevision 
 	if err != nil {
 		err = nil
 	}
-	err = syncHandler(thing)
+	err = syncHandler(thing, syncAuditOfWrite[models.Thing](model.AuditInfoFromContext(ctx), before))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetThing::syncHandler %v, will be retried later\n", err))
 		return true, nil
 	}
-	err = this.setSynced(ctx, collection, ThingBson.Id, thing.Id, timestamp)
+	err = this.setSynced(ctx, collection, ThingBson.Id, thing.Id, timestamp, token)
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetThing::setSynced %v, will be retried later\n", err))
 		return true, nil
@@ -223,7 +223,7 @@ func (this *Mongo) replaceThing(ctx context.Context, filter bson.M, oldRevision 
 	return true, nil
 }
 
-func (this *Mongo) RemoveThing(ctx context.Context, id string, syncDeleteHandler func(models.Thing) error) error {
+func (this *Mongo) RemoveThing(ctx context.Context, id string, syncDeleteHandler func(models.Thing, model.SyncAudit[models.Thing]) error) error {
 	old, exists, err := this.GetThing(ctx, id)
 	if err != nil {
 		return err
@@ -240,7 +240,7 @@ func (this *Mongo) RemoveThing(ctx context.Context, id string, syncDeleteHandler
 	if err != nil {
 		err = nil
 	}
-	err = syncDeleteHandler(old)
+	err = syncDeleteHandler(old, syncAuditOfRemove(ctx, old))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in RemoveThing::syncDeleteHandler %v, will be retried later\n", err))
 		return nil
@@ -253,7 +253,7 @@ func (this *Mongo) RemoveThing(ctx context.Context, id string, syncDeleteHandler
 	return nil
 }
 
-func (this *Mongo) RetryThingSync(lockduration time.Duration, syncDeleteHandler func(models.Thing) error, syncHandler func(models.Thing) error) error {
+func (this *Mongo) RetryThingSync(lockduration time.Duration, syncDeleteHandler func(models.Thing, model.SyncAudit[models.Thing]) error, syncHandler func(models.Thing, model.SyncAudit[models.Thing]) error) error {
 	collection := this.thingCollection()
 	jobs, err := FetchSyncJobs[ThingWithSyncInfo](collection, lockduration, FetchSyncJobsDefaultBatchSize)
 	if err != nil {
@@ -261,7 +261,7 @@ func (this *Mongo) RetryThingSync(lockduration time.Duration, syncDeleteHandler 
 	}
 	for _, job := range jobs {
 		if job.SyncDelete {
-			err = syncDeleteHandler(job.Thing)
+			err = syncDeleteHandler(job.Thing, syncAuditOfDelete(job.SyncAudit, job.Thing))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryThingSync::syncDeleteHandler %v, will be retried later\n", err))
 				continue
@@ -273,13 +273,13 @@ func (this *Mongo) RetryThingSync(lockduration time.Duration, syncDeleteHandler 
 				continue
 			}
 		} else if job.SyncTodo {
-			err = syncHandler(job.Thing)
+			err = syncHandler(job.Thing, syncAuditOfSet[models.Thing](job.SyncAudit))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryThingSync::syncHandler %v, will be retried later\n", err))
 				continue
 			}
 			ctx, _ := getTimeoutContext()
-			err = this.setSynced(ctx, collection, ThingBson.Id, job.Id, job.SyncUnixTimestamp)
+			err = this.setSynced(ctx, collection, ThingBson.Id, job.Id, job.SyncUnixTimestamp, job.SyncToken)
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryThingSync::setSynced %v, will be retried later\n", err))
 				continue
@@ -294,7 +294,7 @@ func (this *Mongo) DesyncUnknownThings(ctx context.Context, knownThings []string
 }
 
 // RemoveThings is the batch variant of the single remove method, see removeMany.
-func (this *Mongo) RemoveThings(ctx context.Context, ids []string, syncDeleteHandler func([]models.Thing) error) error {
+func (this *Mongo) RemoveThings(ctx context.Context, ids []string, syncDeleteHandler func([]models.Thing, *models.AuditInfo) error) error {
 	return removeMany(ctx, this.config.GetLogger(), "RemoveThings", this.thingCollection(), ThingBson.Id, ids,
 		func(elements []models.Thing, _ []string) error {
 			owners := make([]string, 0, len(elements))

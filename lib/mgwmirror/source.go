@@ -159,7 +159,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 				health.Failure(config.MongoProtocolCollection, err)
 				break
 			}
-			err = db.SetProtocol(context.Background(), p, func(models.Protocol) error { return nil })
+			err = db.SetProtocol(context.Background(), p, func(models.Protocol, model.SyncAudit[models.Protocol]) error { return nil })
 			if err != nil {
 				config.GetLogger().Error("error while setting protocol for mgw mirror pull", "error", err)
 				complete = false
@@ -180,7 +180,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 					return
 				},
 				func(e models.Protocol) error {
-					return db.RemoveProtocol(context.Background(), e.Id, func(models.Protocol) error { return nil })
+					return db.RemoveProtocol(context.Background(), e.Id, func(models.Protocol, model.SyncAudit[models.Protocol]) error { return nil })
 				})
 		}
 	}
@@ -201,7 +201,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 				health.Failure(config.MongoAspectClassCollection, err)
 				break
 			}
-			err = db.SetAspectClass(context.Background(), e, func(models.AspectClass) error { return nil })
+			err = db.SetAspectClass(context.Background(), e, func(models.AspectClass, model.SyncAudit[models.AspectClass]) error { return nil })
 			if err != nil {
 				config.GetLogger().Error("error while setting aspect-classes for mgw mirror pull", "error", err)
 				complete = false
@@ -223,7 +223,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 					return
 				},
 				func(e models.AspectClass) error {
-					return db.RemoveAspectClass(context.Background(), e.Id, func(models.AspectClass) error { return nil })
+					return db.RemoveAspectClass(context.Background(), e.Id, func(models.AspectClass, model.SyncAudit[models.AspectClass]) error { return nil })
 				})
 		}
 	}
@@ -252,7 +252,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 				health.Failure(config.MongoAspectCollection, resolveErr)
 				break
 			}
-			err = db.SetAspect(context.Background(), e, func(models.Aspect) error { return nil })
+			err = db.SetAspect(context.Background(), e, func(models.Aspect, model.SyncAudit[models.Aspect]) error { return nil })
 			if err != nil {
 				config.GetLogger().Error("error while setting aspects for mgw mirror pull", "error", err)
 				complete = false
@@ -273,7 +273,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 					return
 				},
 				func(e models.Aspect) error {
-					return db.RemoveAspect(context.Background(), e.Id, func(models.Aspect) error { return nil })
+					return db.RemoveAspect(context.Background(), e.Id, func(models.Aspect, model.SyncAudit[models.Aspect]) error { return nil })
 				})
 		}
 
@@ -360,7 +360,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 				health.Failure(config.MongoCharacteristicCollection, err)
 				break
 			}
-			err = db.SetCharacteristic(context.Background(), e, func(models.Characteristic) error { return nil })
+			err = db.SetCharacteristic(context.Background(), e, func(models.Characteristic, model.SyncAudit[models.Characteristic]) error { return nil })
 			if err != nil {
 				config.GetLogger().Error("error while setting characteristics for mgw mirror pull", "error", err)
 				complete = false
@@ -382,7 +382,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 					return
 				},
 				func(e models.Characteristic) error {
-					return db.RemoveCharacteristic(context.Background(), e.Id, func(models.Characteristic) error { return nil })
+					return db.RemoveCharacteristic(context.Background(), e.Id, func(models.Characteristic, model.SyncAudit[models.Characteristic]) error { return nil })
 				})
 		}
 	}
@@ -403,7 +403,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 				health.Failure(config.MongoConceptCollection, err)
 				break
 			}
-			err = db.SetConcept(context.Background(), e, func(models.Concept) error { return nil })
+			err = db.SetConcept(context.Background(), e, func(models.Concept, model.SyncAudit[models.Concept]) error { return nil })
 			if err != nil {
 				config.GetLogger().Error("error while setting concepts for mgw mirror pull", "error", err)
 				complete = false
@@ -425,7 +425,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 					return
 				},
 				func(e models.Concept) error {
-					return db.RemoveConcept(context.Background(), e.Id, func(models.Concept) error { return nil })
+					return db.RemoveConcept(context.Background(), e.Id, func(models.Concept, model.SyncAudit[models.Concept]) error { return nil })
 				})
 		}
 	}
@@ -446,7 +446,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 				health.Failure(config.MongoDeviceClassCollection, err)
 				break
 			}
-			err = db.SetDeviceClass(context.Background(), e, func(models.DeviceClass) error { return nil })
+			err = db.SetDeviceClass(context.Background(), e, func(models.DeviceClass, model.SyncAudit[models.DeviceClass]) error { return nil })
 			if err != nil {
 				config.GetLogger().Error("error while setting device-class for mgw mirror pull", "error", err)
 				complete = false
@@ -468,7 +468,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 					return
 				},
 				func(e models.DeviceClass) error {
-					return db.RemoveDeviceClass(context.Background(), e.Id, func(models.DeviceClass) error { return nil })
+					return db.RemoveDeviceClass(context.Background(), e.Id, func(models.DeviceClass, model.SyncAudit[models.DeviceClass]) error { return nil })
 				})
 		}
 	}
@@ -489,7 +489,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 				health.Failure(config.MongoFunctionCollection, err)
 				break
 			}
-			err = db.SetFunction(context.Background(), e, func(models.Function) error { return nil })
+			err = db.SetFunction(context.Background(), e, func(models.Function, model.SyncAudit[models.Function]) error { return nil })
 			if err != nil {
 				config.GetLogger().Error("error while setting functions for mgw mirror pull", "error", err)
 				complete = false
@@ -511,7 +511,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 					return
 				},
 				func(e models.Function) error {
-					return db.RemoveFunction(context.Background(), e.Id, func(models.Function) error { return nil })
+					return db.RemoveFunction(context.Background(), e.Id, func(models.Function, model.SyncAudit[models.Function]) error { return nil })
 				})
 		}
 	}
@@ -535,7 +535,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 			//the source may still send only the deprecated ContentVariable.AspectId;
 			//the device-type criteria written by db.SetDeviceType() read AspectIds
 			controller.SetContentVariableAspectIdsOnWrite(&e)
-			err = db.SetDeviceType(context.Background(), e, func(models.DeviceType) error { return nil })
+			err = db.SetDeviceType(context.Background(), e, func(models.DeviceType, model.SyncAudit[models.DeviceType]) error { return nil })
 			if err != nil {
 				config.GetLogger().Error("error while setting device-type for mgw mirror pull", "error", err)
 				complete = false
@@ -557,7 +557,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 					return
 				},
 				func(e models.DeviceType) error {
-					return db.RemoveDeviceType(context.Background(), e.Id, func(models.DeviceType) error { return nil })
+					return db.RemoveDeviceType(context.Background(), e.Id, func(models.DeviceType, model.SyncAudit[models.DeviceType]) error { return nil })
 				})
 		}
 	}
@@ -578,7 +578,9 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 				health.Failure(config.MongoDeviceCollection, err)
 				break
 			}
-			err = db.SetDevice(context.Background(), client.DeviceWithConnectionState{Device: e}, func(client.DeviceWithConnectionState, client.DeviceWithConnectionState) error { return nil })
+			err = db.SetDevice(context.Background(), client.DeviceWithConnectionState{Device: e}, func(client.DeviceWithConnectionState, client.DeviceWithConnectionState, model.SyncAudit[model.DeviceWithConnectionState]) error {
+				return nil
+			})
 			if err != nil {
 				config.GetLogger().Error("error while setting devices for mgw mirror pull", "error", err)
 				complete = false
@@ -600,7 +602,9 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 					return
 				},
 				func(e model.DeviceWithConnectionState) error {
-					return db.RemoveDevice(context.Background(), e.Id, func(model.DeviceWithConnectionState) error { return nil })
+					return db.RemoveDevice(context.Background(), e.Id, func(model.DeviceWithConnectionState, model.SyncAudit[model.DeviceWithConnectionState]) error {
+						return nil
+					})
 				})
 		}
 	}
@@ -624,7 +628,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 			//the source may still send only the deprecated DeviceGroupFilterCriteria.AspectId;
 			//everything reading a stored device-group evaluates AspectIds
 			controller.SetDeviceGroupCriteriaAspectIdsOnWrite(&e)
-			err = db.SetDeviceGroup(context.Background(), e, func(models.DeviceGroup, string) error { return nil }, userId)
+			err = db.SetDeviceGroup(context.Background(), e, func(models.DeviceGroup, string, model.SyncAudit[models.DeviceGroup]) error { return nil }, userId)
 			if err != nil {
 				config.GetLogger().Error("error while setting device-groups for mgw mirror pull", "error", err)
 				complete = false
@@ -646,7 +650,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 					return
 				},
 				func(e models.DeviceGroup) error {
-					return db.RemoveDeviceGroup(context.Background(), e.Id, func(models.DeviceGroup) error { return nil })
+					return db.RemoveDeviceGroup(context.Background(), e.Id, func(models.DeviceGroup, model.SyncAudit[models.DeviceGroup]) error { return nil })
 				})
 		}
 	}
@@ -667,7 +671,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 				health.Failure(config.MongoHubCollection, err)
 				break
 			}
-			err = db.SetHub(context.Background(), model.HubWithConnectionState{Hub: e}, func(model.HubWithConnectionState) error { return nil })
+			err = db.SetHub(context.Background(), model.HubWithConnectionState{Hub: e}, func(model.HubWithConnectionState, model.SyncAudit[model.HubWithConnectionState]) error { return nil })
 			if err != nil {
 				config.GetLogger().Error("error while setting hubs for mgw mirror pull", "error", err)
 				complete = false
@@ -689,7 +693,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 					return
 				},
 				func(e model.HubWithConnectionState) error {
-					return db.RemoveHub(context.Background(), e.Id, func(model.HubWithConnectionState) error { return nil })
+					return db.RemoveHub(context.Background(), e.Id, func(model.HubWithConnectionState, model.SyncAudit[model.HubWithConnectionState]) error { return nil })
 				})
 		}
 	}
@@ -710,7 +714,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 				health.Failure(config.MongoLocationCollection, err)
 				break
 			}
-			err = db.SetLocation(context.Background(), e, func(models.Location, string) error { return nil }, userId)
+			err = db.SetLocation(context.Background(), e, func(models.Location, string, model.SyncAudit[models.Location]) error { return nil }, userId)
 			if err != nil {
 				config.GetLogger().Error("error while setting locations for mgw mirror pull", "error", err)
 				complete = false
@@ -732,7 +736,7 @@ func pull(config configuration.Config, db database.Database, health *Health, che
 					return
 				},
 				func(e models.Location) error {
-					return db.RemoveLocation(context.Background(), e.Id, func(models.Location) error { return nil })
+					return db.RemoveLocation(context.Background(), e.Id, func(models.Location, model.SyncAudit[models.Location]) error { return nil })
 				})
 		}
 	}

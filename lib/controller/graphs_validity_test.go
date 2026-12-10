@@ -404,7 +404,7 @@ func storeGraph(t *testing.T, ctrl *Controller, graph models.Graph) models.Graph
 	if err := graph.Valid(); err != nil {
 		t.Fatal(err)
 	}
-	if err := ctrl.db.SetGraph(context.Background(), graph, func(models.Graph) error { return nil }); err != nil {
+	if err := ctrl.db.SetGraph(context.Background(), graph, func(models.Graph, model.SyncAudit[models.Graph]) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	return graph
@@ -504,7 +504,7 @@ type racingDB struct {
 	conflicts   int
 }
 
-func (this *racingDB) SetGraphIfRevision(ctx context.Context, graph models.Graph, revision int64, syncHandler func(models.Graph) error) (bool, error) {
+func (this *racingDB) SetGraphIfRevision(ctx context.Context, graph models.Graph, revision int64, syncHandler func(models.Graph, model.SyncAudit[models.Graph]) error) (bool, error) {
 	if this.beforeWrite != nil {
 		race := this.beforeWrite
 		this.beforeWrite = nil
@@ -582,7 +582,7 @@ type alwaysLosing struct {
 	calls int
 }
 
-func (this *alwaysLosing) SetGraphIfRevision(ctx context.Context, graph models.Graph, revision int64, syncHandler func(models.Graph) error) (bool, error) {
+func (this *alwaysLosing) SetGraphIfRevision(ctx context.Context, graph models.Graph, revision int64, syncHandler func(models.Graph, model.SyncAudit[models.Graph]) error) (bool, error) {
 	this.calls++
 	return false, nil
 }

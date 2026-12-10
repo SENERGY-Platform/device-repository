@@ -233,6 +233,7 @@ func (this *Controller) removeResourcesFromGraph(ctx context.Context, id string,
 
 // SetGraph creates a graph or corrects an existing one at the current time, see EditGraph.
 func (this *Controller) SetGraph(ctx context.Context, token string, graph models.Graph) (result models.Graph, err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	return this.EditGraph(ctx, token, graph, model.GraphEditOptions{})
 }
 
@@ -243,6 +244,7 @@ func (this *Controller) SetGraph(ctx context.Context, token string, graph models
 // For a graph that does not exist yet the options are ignored: the graph is stored as it is given.
 // The result is the projection of the stored document at the current time.
 func (this *Controller) EditGraph(ctx context.Context, token string, graph models.Graph, options model.GraphEditOptions) (result models.Graph, err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	jwtToken, err := jwt.Parse(token)
 	if err != nil {
 		return result, err, http.StatusInternalServerError
@@ -373,6 +375,7 @@ func (this *Controller) editGraphByTransform(ctx context.Context, token string, 
 // [at, until) and the old edges are resumed there (A, B, A). The node needs an outgoing edge, so the end node
 // can not be moved. Needs write on the graph.
 func (this *Controller) MoveGraphNode(ctx context.Context, token string, graphId string, nodeId string, move model.GraphNodeMove) (result models.Graph, err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	at := normalizeThingTime(time.Now())
 	if move.At != nil {
 		at = normalizeThingTime(*move.At)
@@ -426,6 +429,7 @@ func (this *Controller) MoveGraphNode(ctx context.Context, token string, graphId
 // A thing or device the node stands for is not touched; ending the device link of a meter is the job of
 // SwapThingDeviceLink / EndThingDeviceLink. Needs write on the graph.
 func (this *Controller) EndGraphNode(ctx context.Context, token string, graphId string, nodeId string, end model.GraphNodeEnd) (result models.Graph, err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	at := normalizeThingTime(time.Now())
 	if end.At != nil {
 		at = normalizeThingTime(*end.At)
@@ -588,7 +592,7 @@ func (this *Controller) checkGraphThingRule(ctx context.Context, graph models.Gr
 func (this *Controller) setGraph(ctx context.Context, graph models.Graph) (err error) {
 	this.config.GetLogger().Debug("create/update graph", "id", graph.Id)
 	ctx, _ = getTimeoutContext(ctx)
-	err = this.db.SetGraph(ctx, graph, withContext(ctx, this.setGraphSyncHandler))
+	err = this.db.SetGraph(ctx, graph, withContext2(ctx, this.setGraphSyncHandler))
 	if err != nil {
 		return err
 	}
@@ -599,18 +603,19 @@ func (this *Controller) setGraph(ctx context.Context, graph models.Graph) (err e
 func (this *Controller) setGraphIfRevision(ctx context.Context, graph models.Graph, revision int64) (swapped bool, err error) {
 	this.config.GetLogger().Debug("create/update graph", "id", graph.Id, "revision", revision)
 	ctx, _ = getTimeoutContext(ctx)
-	return this.db.SetGraphIfRevision(ctx, graph, revision, withContext(ctx, this.setGraphSyncHandler))
+	return this.db.SetGraphIfRevision(ctx, graph, revision, withContext2(ctx, this.setGraphSyncHandler))
 }
 
-func (this *Controller) setGraphSyncHandler(ctx context.Context, graph models.Graph) (err error) {
+func (this *Controller) setGraphSyncHandler(ctx context.Context, graph models.Graph, syncAudit model.SyncAudit[models.Graph]) (err error) {
 	err = this.EnsureInitialRights(ctx, this.config.GraphTopic, graph.Id, graph.Owner)
 	if err != nil {
 		return fmt.Errorf("unable to ensure initial graph permissions: %w", err)
 	}
-	return this.publisher.PublishGraph(graph)
+	return this.publisher.PublishGraph(graph, this.auditOrSystem(syncAudit.Audit), syncAudit.Previous)
 }
 
 func (this *Controller) DeleteGraph(ctx context.Context, token string, id string) (error, int) {
+	ctx = this.withAudit(ctx, token)
 	ctx, _ = getTimeoutContext(ctx)
 	_, exists, err := this.db.GetGraph(ctx, id)
 	if err != nil {
@@ -633,17 +638,17 @@ func (this *Controller) DeleteGraph(ctx context.Context, token string, id string
 	return nil, http.StatusOK
 }
 
-func (this *Controller) deleteGraphSyncHandler(ctx context.Context, old models.Graph) (err error) {
+func (this *Controller) deleteGraphSyncHandler(ctx context.Context, old models.Graph, syncAudit model.SyncAudit[models.Graph]) (err error) {
 	err = this.RemoveRights(ctx, this.config.GraphTopic, old.Id)
 	if err != nil {
 		return err
 	}
-	return this.publisher.PublishGraphDelete(old.Id)
+	return this.publisher.PublishGraphDelete(old, this.auditOrSystem(syncAudit.Audit))
 }
 
 func (this *Controller) deleteGraph(ctx context.Context, id string) error {
 	ctx, _ = getTimeoutContext(ctx)
-	err := this.db.RemoveGraph(ctx, id, withContext(ctx, this.deleteGraphSyncHandler))
+	err := this.db.RemoveGraph(ctx, id, withContext2(ctx, this.deleteGraphSyncHandler))
 	if err != nil {
 		return err
 	}
@@ -653,6 +658,7 @@ func (this *Controller) deleteGraph(ctx context.Context, id string) error {
 // DeleteGraphs is the batch variant of DeleteGraph: the rights of all existing ids are checked before the first one is deleted.
 // Unknown ids are ignored.
 func (this *Controller) DeleteGraphs(ctx context.Context, token string, ids []string) (err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	ids = removeDuplicates(ids)
 	if len(ids) == 0 {
 		return nil, http.StatusOK
@@ -671,14 +677,14 @@ func (this *Controller) DeleteGraphs(ctx context.Context, token string, ids []st
 	if err != nil {
 		return err, code
 	}
-	err = this.db.RemoveGraphs(ctx, existing, withContext(ctx, this.deleteGraphsSyncHandler))
+	err = this.db.RemoveGraphs(ctx, existing, withContext2(ctx, this.deleteGraphsSyncHandler))
 	if err != nil {
 		return err, http.StatusInternalServerError
 	}
 	return nil, http.StatusOK
 }
 
-func (this *Controller) deleteGraphsSyncHandler(ctx context.Context, olds []models.Graph) (err error) {
+func (this *Controller) deleteGraphsSyncHandler(ctx context.Context, olds []models.Graph, audit *models.AuditInfo) (err error) {
 	ids := make([]string, 0, len(olds))
 	for _, old := range olds {
 		ids = append(ids, old.Id)
@@ -687,5 +693,5 @@ func (this *Controller) deleteGraphsSyncHandler(ctx context.Context, olds []mode
 	if err != nil {
 		return err
 	}
-	return this.publisher.PublishGraphDeletes(ids)
+	return this.publisher.PublishGraphDeletes(olds, this.auditOrSystem(audit))
 }

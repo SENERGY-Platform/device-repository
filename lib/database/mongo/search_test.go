@@ -53,7 +53,9 @@ func TestSearchMatchesLocalIdsAndIds(t *testing.T) {
 		t.Fatal(err)
 	}
 	otherId := model.URN_DEVICE_PREFIX + "7c2d9e41-0a8b-4c6d-8e1f-3b5a7d9c1e20"
-	noSync := func(old, new model.DeviceWithConnectionState) error { return nil }
+	noSync := func(old, new model.DeviceWithConnectionState, _ model.SyncAudit[model.DeviceWithConnectionState]) error {
+		return nil
+	}
 	for _, d := range []models.Device{
 		{Id: tasmotaId, LocalId: "tamota_DF4842_", Name: "Steckdose Küche", DeviceTypeId: "dt", OwnerId: "owner"},
 		{Id: otherId, LocalId: "lid-other", Name: "Lampe", DeviceTypeId: "dt", OwnerId: "owner"},
@@ -70,7 +72,7 @@ func TestSearchMatchesLocalIdsAndIds(t *testing.T) {
 		t.Fatal(err)
 	}
 	otherHubId := model.URN_HUB_PREFIX + "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d"
-	noHubSync := func(model.HubWithConnectionState) error { return nil }
+	noHubSync := func(model.HubWithConnectionState, model.SyncAudit[model.HubWithConnectionState]) error { return nil }
 	for _, h := range []models.Hub{
 		{Id: hubId, Name: "Gateway", DeviceLocalIds: []string{"lid-other", "tamota_DF4842_"}},
 		{Id: otherHubId, Name: "Zweites Gateway", DeviceLocalIds: []string{"lid-other"}},

@@ -48,7 +48,9 @@ func TestDeviceListSortIgnoresCase(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	noSync := func(old, new model.DeviceWithConnectionState) error { return nil }
+	noSync := func(old, new model.DeviceWithConnectionState, _ model.SyncAudit[model.DeviceWithConnectionState]) error {
+		return nil
+	}
 	for _, name := range []string{"beta", "Alpha", "Zeta"} {
 		err = m.SetDevice(ctx, model.DeviceWithConnectionState{Device: models.Device{Id: name, LocalId: name, Name: name, DeviceTypeId: "dt", OwnerId: "owner"}}, noSync)
 		if err != nil {

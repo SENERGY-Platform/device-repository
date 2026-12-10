@@ -192,10 +192,10 @@ func (this *Mongo) GetDeviceGroupSyncUser(ctx context.Context, deviceGroupId str
 	return syncUser, true, err
 }
 
-func (this *Mongo) SetDeviceGroup(ctx context.Context, deviceGroup models.DeviceGroup, syncHandler func(dg models.DeviceGroup, user string) error, user string) error {
+func (this *Mongo) SetDeviceGroup(ctx context.Context, deviceGroup models.DeviceGroup, syncHandler func(dg models.DeviceGroup, user string, audit model.SyncAudit[models.DeviceGroup]) error, user string) error {
 	timestamp := time.Now().Unix()
 	collection := this.deviceGroupCollection()
-	_, err := this.deviceGroupCollection().ReplaceOne(ctx, bson.M{DeviceGroupBson.Id: deviceGroup.Id}, DeviceGroupWithSyncInfo{
+	before, _, token, err := replaceWithAudit(ctx, this.deviceGroupCollection(), bson.M{DeviceGroupBson.Id: deviceGroup.Id}, DeviceGroupWithSyncInfo{
 		DeviceGroup: deviceGroup,
 		SyncUser:    user,
 		SyncInfo: SyncInfo{
@@ -203,7 +203,7 @@ func (this *Mongo) SetDeviceGroup(ctx context.Context, deviceGroup models.Device
 			SyncDelete:        false,
 			SyncUnixTimestamp: timestamp,
 		},
-	}, options.Replace().SetUpsert(true))
+	}, true)
 	if err != nil {
 		return err
 	}
@@ -211,12 +211,12 @@ func (this *Mongo) SetDeviceGroup(ctx context.Context, deviceGroup models.Device
 	if err != nil {
 		err = nil
 	}
-	err = syncHandler(deviceGroup, user)
+	err = syncHandler(deviceGroup, user, syncAuditOfWrite[models.DeviceGroup](model.AuditInfoFromContext(ctx), before))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetDeviceGroup::syncHandler %v, will be retried later\n", err))
 		return nil
 	}
-	err = this.setSynced(ctx, collection, DeviceGroupBson.Id, deviceGroup.Id, timestamp)
+	err = this.setSynced(ctx, collection, DeviceGroupBson.Id, deviceGroup.Id, timestamp, token)
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetDeviceGroup::setSynced %v, will be retried later\n", err))
 		return nil
@@ -224,7 +224,7 @@ func (this *Mongo) SetDeviceGroup(ctx context.Context, deviceGroup models.Device
 	return nil
 }
 
-func (this *Mongo) RemoveDeviceGroup(ctx context.Context, id string, syncDeleteHandler func(models.DeviceGroup) error) error {
+func (this *Mongo) RemoveDeviceGroup(ctx context.Context, id string, syncDeleteHandler func(models.DeviceGroup, model.SyncAudit[models.DeviceGroup]) error) error {
 	old, exists, err := this.GetDeviceGroup(ctx, id)
 	if err != nil {
 		return err
@@ -245,7 +245,7 @@ func (this *Mongo) RemoveDeviceGroup(ctx context.Context, id string, syncDeleteH
 	if err != nil {
 		err = nil
 	}
-	err = syncDeleteHandler(old)
+	err = syncDeleteHandler(old, syncAuditOfRemove(ctx, old))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in RemoveDeviceGroup::syncDeleteHandler %v, will be retried later\n", err))
 		return nil
@@ -258,7 +258,7 @@ func (this *Mongo) RemoveDeviceGroup(ctx context.Context, id string, syncDeleteH
 	return nil
 }
 
-func (this *Mongo) RetryDeviceGroupSync(lockduration time.Duration, syncDeleteHandler func(models.DeviceGroup) error, syncHandler func(dg models.DeviceGroup, user string) error) error {
+func (this *Mongo) RetryDeviceGroupSync(lockduration time.Duration, syncDeleteHandler func(models.DeviceGroup, model.SyncAudit[models.DeviceGroup]) error, syncHandler func(dg models.DeviceGroup, user string, audit model.SyncAudit[models.DeviceGroup]) error) error {
 	collection := this.deviceGroupCollection()
 	jobs, err := FetchSyncJobs[DeviceGroupWithSyncInfo](collection, lockduration, FetchSyncJobsDefaultBatchSize)
 	if err != nil {
@@ -266,7 +266,7 @@ func (this *Mongo) RetryDeviceGroupSync(lockduration time.Duration, syncDeleteHa
 	}
 	for _, job := range jobs {
 		if job.SyncDelete {
-			err = syncDeleteHandler(job.DeviceGroup)
+			err = syncDeleteHandler(job.DeviceGroup, syncAuditOfDelete(job.SyncAudit, job.DeviceGroup))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryDeviceGroupSync::syncDeleteHandler %v, will be retried later\n", err))
 				continue
@@ -278,13 +278,13 @@ func (this *Mongo) RetryDeviceGroupSync(lockduration time.Duration, syncDeleteHa
 				continue
 			}
 		} else if job.SyncTodo {
-			err = syncHandler(job.DeviceGroup, job.SyncUser)
+			err = syncHandler(job.DeviceGroup, job.SyncUser, syncAuditOfSet[models.DeviceGroup](job.SyncAudit))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryDeviceGroupSync::syncHandler %v, will be retried later\n", err))
 				continue
 			}
 			ctx, _ := getTimeoutContext()
-			err = this.setSynced(ctx, collection, DeviceGroupBson.Id, job.Id, job.SyncUnixTimestamp)
+			err = this.setSynced(ctx, collection, DeviceGroupBson.Id, job.Id, job.SyncUnixTimestamp, job.SyncToken)
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryDeviceGroupSync::setSynced %v, will be retried later\n", err))
 				continue
@@ -367,7 +367,7 @@ func (this *Mongo) deviceGroupCriteriaMatch(ctx context.Context, criteria model.
 
 // RemoveDeviceGroups is the batch variant of RemoveDeviceGroup, see removeMany.
 // The last update timestamp is set for the sync users of the groups, like in the single variant.
-func (this *Mongo) RemoveDeviceGroups(ctx context.Context, ids []string, syncDeleteHandler func([]models.DeviceGroup) error) error {
+func (this *Mongo) RemoveDeviceGroups(ctx context.Context, ids []string, syncDeleteHandler func([]models.DeviceGroup, *models.AuditInfo) error) error {
 	collection := this.deviceGroupCollection()
 	return removeMany(ctx, this.config.GetLogger(), "RemoveDeviceGroups", collection, DeviceGroupBson.Id, ids,
 		func(_ []models.DeviceGroup, foundIds []string) error {

@@ -177,7 +177,9 @@ func TestGeneratedDeviceGroupMigration(t *testing.T) {
 
 		for _, device := range devices {
 			timeout, _ := getTimeoutContext()
-			err = db.SetDevice(timeout, device, func(old model.DeviceWithConnectionState, state model.DeviceWithConnectionState) error { return nil })
+			err = db.SetDevice(timeout, device, func(old model.DeviceWithConnectionState, state model.DeviceWithConnectionState, _ model.SyncAudit[model.DeviceWithConnectionState]) error {
+				return nil
+			})
 			if err != nil {
 				t.Error(err)
 				return
@@ -194,7 +196,7 @@ func TestGeneratedDeviceGroupMigration(t *testing.T) {
 		}
 		for _, dg := range deviceGroups {
 			timeout, _ := getTimeoutContext()
-			err = db.SetDeviceGroup(timeout, dg, func(dg models.DeviceGroup, user string) error { return nil }, "")
+			err = db.SetDeviceGroup(timeout, dg, func(dg models.DeviceGroup, user string, _ model.SyncAudit[models.DeviceGroup]) error { return nil }, "")
 			if err != nil {
 				t.Error(err)
 				return

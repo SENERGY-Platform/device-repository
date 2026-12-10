@@ -81,7 +81,7 @@ func TestStartupMigrationLock(t *testing.T) {
 		controllers = append(controllers, ctrl)
 	}
 
-	noConceptSync := func(models.Concept) error { return nil }
+	noConceptSync := func(models.Concept, model.SyncAudit[models.Concept]) error { return nil }
 	concepts := map[string]string{
 		models.URN_PREFIX + "concept:lock-volume": "Volume",
 		models.URN_PREFIX + "concept:lock-energy": "Energy",

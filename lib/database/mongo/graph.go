@@ -176,7 +176,7 @@ func (this *Mongo) GetGraphWithRevision(ctx context.Context, id string) (graph m
 	return doc.Graph, doc.Revision, true, nil
 }
 
-func (this *Mongo) SetGraph(ctx context.Context, graph models.Graph, syncHandler func(models.Graph) error) error {
+func (this *Mongo) SetGraph(ctx context.Context, graph models.Graph, syncHandler func(models.Graph, model.SyncAudit[models.Graph]) error) error {
 	_, err := this.replaceGraph(ctx, bson.M{GraphBson.Id: graph.Id}, 0, graph, syncHandler)
 	return err
 }
@@ -184,7 +184,7 @@ func (this *Mongo) SetGraph(ctx context.Context, graph models.Graph, syncHandler
 // SetGraphIfRevision writes the graph only if the stored graph still has the revision that GetGraphWithRevision answered
 // (0 if it did not exist). Otherwise nothing is written and swapped is false.
 // The revision is the time of the write in nanoseconds, so a graph that was written in between never has the old one again.
-func (this *Mongo) SetGraphIfRevision(ctx context.Context, graph models.Graph, revision int64, syncHandler func(models.Graph) error) (swapped bool, err error) {
+func (this *Mongo) SetGraphIfRevision(ctx context.Context, graph models.Graph, revision int64, syncHandler func(models.Graph, model.SyncAudit[models.Graph]) error) (swapped bool, err error) {
 	filter := bson.M{GraphBson.Id: graph.Id, "revision": revision}
 	if revision == 0 {
 		//no graph, a graph written before revisions existed, or one that is deleted and waits for its cleanup
@@ -196,7 +196,7 @@ func (this *Mongo) SetGraphIfRevision(ctx context.Context, graph models.Graph, r
 	return this.replaceGraph(ctx, filter, revision, graph, syncHandler)
 }
 
-func (this *Mongo) replaceGraph(ctx context.Context, filter bson.M, oldRevision int64, graph models.Graph, syncHandler func(models.Graph) error) (swapped bool, err error) {
+func (this *Mongo) replaceGraph(ctx context.Context, filter bson.M, oldRevision int64, graph models.Graph, syncHandler func(models.Graph, model.SyncAudit[models.Graph]) error) (swapped bool, err error) {
 	now := time.Now()
 	timestamp := now.Unix()
 	revision := now.UnixNano()
@@ -204,7 +204,7 @@ func (this *Mongo) replaceGraph(ctx context.Context, filter bson.M, oldRevision 
 		revision = oldRevision + 1
 	}
 	collection := this.graphCollection()
-	_, err = collection.ReplaceOne(ctx, filter, GraphWithSyncInfo{
+	before, _, token, err := replaceWithAudit(ctx, collection, filter, GraphWithSyncInfo{
 		Graph: graph,
 		SyncInfo: SyncInfo{
 			SyncTodo:          true,
@@ -212,7 +212,7 @@ func (this *Mongo) replaceGraph(ctx context.Context, filter bson.M, oldRevision 
 			SyncUnixTimestamp: timestamp,
 		},
 		Revision: revision,
-	}, options.Replace().SetUpsert(true))
+	}, true)
 	if mongo.IsDuplicateKeyError(err) {
 		//the filter did not match an existing graph, so the upsert ran into it
 		return false, nil
@@ -224,12 +224,12 @@ func (this *Mongo) replaceGraph(ctx context.Context, filter bson.M, oldRevision 
 	if err != nil {
 		err = nil
 	}
-	err = syncHandler(graph)
+	err = syncHandler(graph, syncAuditOfWrite[models.Graph](model.AuditInfoFromContext(ctx), before))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetGraph::syncHandler %v, will be retried later\n", err))
 		return true, nil
 	}
-	err = this.setSynced(ctx, collection, GraphBson.Id, graph.Id, timestamp)
+	err = this.setSynced(ctx, collection, GraphBson.Id, graph.Id, timestamp, token)
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetGraph::setSynced %v, will be retried later\n", err))
 		return true, nil
@@ -237,7 +237,7 @@ func (this *Mongo) replaceGraph(ctx context.Context, filter bson.M, oldRevision 
 	return true, nil
 }
 
-func (this *Mongo) RemoveGraph(ctx context.Context, id string, syncDeleteHandler func(models.Graph) error) error {
+func (this *Mongo) RemoveGraph(ctx context.Context, id string, syncDeleteHandler func(models.Graph, model.SyncAudit[models.Graph]) error) error {
 	old, exists, err := this.GetGraph(ctx, id)
 	if err != nil {
 		return err
@@ -254,7 +254,7 @@ func (this *Mongo) RemoveGraph(ctx context.Context, id string, syncDeleteHandler
 	if err != nil {
 		err = nil
 	}
-	err = syncDeleteHandler(old)
+	err = syncDeleteHandler(old, syncAuditOfRemove(ctx, old))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in RemoveGraph::syncDeleteHandler %v, will be retried later\n", err))
 		return nil
@@ -267,7 +267,7 @@ func (this *Mongo) RemoveGraph(ctx context.Context, id string, syncDeleteHandler
 	return nil
 }
 
-func (this *Mongo) RetryGraphSync(lockduration time.Duration, syncDeleteHandler func(models.Graph) error, syncHandler func(models.Graph) error) error {
+func (this *Mongo) RetryGraphSync(lockduration time.Duration, syncDeleteHandler func(models.Graph, model.SyncAudit[models.Graph]) error, syncHandler func(models.Graph, model.SyncAudit[models.Graph]) error) error {
 	collection := this.graphCollection()
 	jobs, err := FetchSyncJobs[GraphWithSyncInfo](collection, lockduration, FetchSyncJobsDefaultBatchSize)
 	if err != nil {
@@ -275,7 +275,7 @@ func (this *Mongo) RetryGraphSync(lockduration time.Duration, syncDeleteHandler 
 	}
 	for _, job := range jobs {
 		if job.SyncDelete {
-			err = syncDeleteHandler(job.Graph)
+			err = syncDeleteHandler(job.Graph, syncAuditOfDelete(job.SyncAudit, job.Graph))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryGraphSync::syncDeleteHandler %v, will be retried later\n", err))
 				continue
@@ -287,13 +287,13 @@ func (this *Mongo) RetryGraphSync(lockduration time.Duration, syncDeleteHandler 
 				continue
 			}
 		} else if job.SyncTodo {
-			err = syncHandler(job.Graph)
+			err = syncHandler(job.Graph, syncAuditOfSet[models.Graph](job.SyncAudit))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryGraphSync::syncHandler %v, will be retried later\n", err))
 				continue
 			}
 			ctx, _ := getTimeoutContext()
-			err = this.setSynced(ctx, collection, GraphBson.Id, job.Id, job.SyncUnixTimestamp)
+			err = this.setSynced(ctx, collection, GraphBson.Id, job.Id, job.SyncUnixTimestamp, job.SyncToken)
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryGraphSync::setSynced %v, will be retried later\n", err))
 				continue
@@ -308,7 +308,7 @@ func (this *Mongo) DesyncUnknownGraphs(ctx context.Context, knownGraphs []string
 }
 
 // RemoveGraphs is the batch variant of the single remove method, see removeMany.
-func (this *Mongo) RemoveGraphs(ctx context.Context, ids []string, syncDeleteHandler func([]models.Graph) error) error {
+func (this *Mongo) RemoveGraphs(ctx context.Context, ids []string, syncDeleteHandler func([]models.Graph, *models.AuditInfo) error) error {
 	return removeMany(ctx, this.config.GetLogger(), "RemoveGraphs", this.graphCollection(), GraphBson.Id, ids,
 		func(elements []models.Graph, _ []string) error {
 			owners := make([]string, 0, len(elements))

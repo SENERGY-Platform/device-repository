@@ -36,11 +36,12 @@ func (this *Controller) ListCharacteristics(ctx context.Context, listOptions mod
 	return result, total, nil, http.StatusOK
 }
 
-func (this *Controller) setCharacteristicSyncHandler(ctx context.Context, c models.Characteristic) (err error) {
-	return this.publisher.PublishCharacteristic(c)
+func (this *Controller) setCharacteristicSyncHandler(ctx context.Context, c models.Characteristic, syncAudit model.SyncAudit[models.Characteristic]) (err error) {
+	return this.publisher.PublishCharacteristic(c, this.auditOrSystem(syncAudit.Audit), syncAudit.Previous)
 }
 
 func (this *Controller) SetCharacteristic(ctx context.Context, token string, characteristic models.Characteristic) (result models.Characteristic, err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	jwtToken, err := jwt.Parse(token)
 	if err != nil {
 		return result, err, http.StatusInternalServerError
@@ -66,15 +67,16 @@ func (this *Controller) SetCharacteristic(ctx context.Context, token string, cha
 
 func (this *Controller) setCharacteristic(ctx context.Context, characteristic models.Characteristic) (err error) {
 	ctx, _ = getTimeoutContext(ctx)
-	err = this.db.SetCharacteristic(ctx, characteristic, withContext(ctx, this.setCharacteristicSyncHandler))
+	err = this.db.SetCharacteristic(ctx, characteristic, withContext2(ctx, this.setCharacteristicSyncHandler))
 	return err
 }
 
-func (this *Controller) deleteCharacteristicSyncHandler(ctx context.Context, c models.Characteristic) (err error) {
-	return this.publisher.PublishCharacteristicDelete(c.Id)
+func (this *Controller) deleteCharacteristicSyncHandler(ctx context.Context, c models.Characteristic, syncAudit model.SyncAudit[models.Characteristic]) (err error) {
+	return this.publisher.PublishCharacteristicDelete(c, this.auditOrSystem(syncAudit.Audit))
 }
 
 func (this *Controller) DeleteCharacteristic(ctx context.Context, token string, id string) (error, int) {
+	ctx = this.withAudit(ctx, token)
 	jwtToken, err := jwt.Parse(token)
 	if err != nil {
 		return err, http.StatusInternalServerError
@@ -87,7 +89,7 @@ func (this *Controller) DeleteCharacteristic(ctx context.Context, token string, 
 		return err, code
 	}
 	ctx, _ = getTimeoutContext(ctx)
-	err = this.db.RemoveCharacteristic(ctx, id, withContext(ctx, this.deleteCharacteristicSyncHandler))
+	err = this.db.RemoveCharacteristic(ctx, id, withContext2(ctx, this.deleteCharacteristicSyncHandler))
 	if err != nil {
 		return err, http.StatusInternalServerError
 	}
@@ -219,6 +221,7 @@ func (this *Controller) ValidateCharacteristicDelete(ctx context.Context, id str
 
 // DeleteCharacteristics is the batch variant of DeleteCharacteristic: all ids are checked before the first one is deleted.
 func (this *Controller) DeleteCharacteristics(ctx context.Context, token string, ids []string) (err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	ids = removeDuplicates(ids)
 	if len(ids) == 0 {
 		return nil, http.StatusOK
@@ -233,17 +236,17 @@ func (this *Controller) DeleteCharacteristics(ctx context.Context, token string,
 	}
 	ctx, cancel := getBatchTimeoutContext(ctx)
 	defer cancel()
-	err = this.db.RemoveCharacteristics(ctx, ids, withContext(ctx, this.deleteCharacteristicsSyncHandler))
+	err = this.db.RemoveCharacteristics(ctx, ids, withContext2(ctx, this.deleteCharacteristicsSyncHandler))
 	if err != nil {
 		return err, http.StatusInternalServerError
 	}
 	return nil, http.StatusOK
 }
 
-func (this *Controller) deleteCharacteristicsSyncHandler(ctx context.Context, elements []models.Characteristic) error {
+func (this *Controller) deleteCharacteristicsSyncHandler(ctx context.Context, elements []models.Characteristic, audit *models.AuditInfo) error {
 	ids := make([]string, 0, len(elements))
 	for _, element := range elements {
 		ids = append(ids, element.Id)
 	}
-	return this.publisher.PublishCharacteristicDeletes(ids)
+	return this.publisher.PublishCharacteristicDeletes(elements, this.auditOrSystem(audit))
 }

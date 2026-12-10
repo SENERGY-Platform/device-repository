@@ -25,19 +25,19 @@ import (
 	"time"
 )
 
-func (db *DB) SetFunction(ctx context.Context, function models.Function, syncHandler func(models.Function) error) error {
-	return set(function.Id, db.functions, function, syncHandler)
+func (db *DB) SetFunction(ctx context.Context, function models.Function, syncHandler func(models.Function, model.SyncAudit[models.Function]) error) error {
+	return set(ctx, function.Id, db.functions, function, syncHandler)
 }
 
-func (db *DB) RemoveFunction(ctx context.Context, id string, syncDeleteHandler func(models.Function) error) error {
-	return del(id, db.functions, syncDeleteHandler)
+func (db *DB) RemoveFunction(ctx context.Context, id string, syncDeleteHandler func(models.Function, model.SyncAudit[models.Function]) error) error {
+	return del(ctx, id, db.functions, syncDeleteHandler)
 }
 
-func (db *DB) RetryFunctionSync(lockduration time.Duration, syncDeleteHandler func(models.Function) error, syncHandler func(models.Function) error) error {
+func (db *DB) RetryFunctionSync(lockduration time.Duration, syncDeleteHandler func(models.Function, model.SyncAudit[models.Function]) error, syncHandler func(models.Function, model.SyncAudit[models.Function]) error) error {
 	return nil
 }
 
-func (db *DB) GetFunction(_ context.Context, id string) (result models.Function, exists bool, err error) {
+func (db *DB) GetFunction(ctx context.Context, id string) (result models.Function, exists bool, err error) {
 	return get(id, db.functions)
 }
 
@@ -58,7 +58,7 @@ func (db *DB) ListFunctions(ctx context.Context, options model.FunctionListOptio
 	return result[offset:min(len(result), int(offset+limit))], int64(len(result)), nil
 }
 
-func (db *DB) ListAllFunctionsByType(_ context.Context, rdfType string) (result []models.Function, err error) {
+func (db *DB) ListAllFunctionsByType(ctx context.Context, rdfType string) (result []models.Function, err error) {
 	for _, f := range db.functions {
 		if f.RdfType == rdfType {
 			result = append(result, f)
@@ -66,18 +66,18 @@ func (db *DB) ListAllFunctionsByType(_ context.Context, rdfType string) (result 
 	}
 	return
 }
-func (db *DB) ListAllMeasuringFunctionsByAspect(_ context.Context, aspect string, ancestors bool, descendants bool) ([]models.Function, error) {
+func (db *DB) ListAllMeasuringFunctionsByAspect(ctx context.Context, aspect string, ancestors bool, descendants bool) ([]models.Function, error) {
 	panic("not implemented")
 }
-func (db *DB) ListAllControllingFunctionsByAspect(_ context.Context, aspect string, ancestors bool, descendants bool) ([]models.Function, error) {
-	panic("not implemented")
-}
-
-func (db *DB) ListAllFunctionsByDeviceClass(_ context.Context, class string) ([]models.Function, error) {
+func (db *DB) ListAllControllingFunctionsByAspect(ctx context.Context, aspect string, ancestors bool, descendants bool) ([]models.Function, error) {
 	panic("not implemented")
 }
 
-func (db *DB) ListAllControllingFunctionsByDeviceClass(_ context.Context, class string) ([]models.Function, error) {
+func (db *DB) ListAllFunctionsByDeviceClass(ctx context.Context, class string) ([]models.Function, error) {
+	panic("not implemented")
+}
+
+func (db *DB) ListAllControllingFunctionsByDeviceClass(ctx context.Context, class string) ([]models.Function, error) {
 	panic("not implemented")
 }
 
@@ -85,6 +85,6 @@ func (db *DB) FunctionIsUsed(ctx context.Context, id string) (result bool, where
 	panic("implement me")
 }
 
-func (db *DB) RemoveFunctions(_ context.Context, ids []string, syncDeleteHandler func([]models.Function) error) error {
-	return delMany(ids, db.functions, syncDeleteHandler)
+func (db *DB) RemoveFunctions(ctx context.Context, ids []string, syncDeleteHandler func([]models.Function, *models.AuditInfo) error) error {
+	return delMany(ctx, ids, db.functions, syncDeleteHandler)
 }

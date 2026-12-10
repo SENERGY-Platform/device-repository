@@ -576,6 +576,7 @@ func (this *Controller) ValidateDevice(ctx context.Context, token string, device
 }
 
 func (this *Controller) CreateDevice(ctx context.Context, token string, device models.Device) (result models.Device, err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	if device.Id != "" {
 		return result, errors.New("device id already set"), http.StatusBadRequest
 	}
@@ -606,6 +607,7 @@ func (this *Controller) CreateDevice(ctx context.Context, token string, device m
 }
 
 func (this *Controller) SetDevice(ctx context.Context, token string, device models.Device, options model.DeviceUpdateOptions) (result models.Device, err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	if device.Id == "" {
 		return result, errors.New("missing device id"), http.StatusBadRequest
 	}
@@ -709,7 +711,7 @@ func (this *Controller) setDevice(ctx context.Context, device models.Device) (re
 	err = this.db.SetDevice(ctx, model.DeviceWithConnectionState{
 		Device:          device,
 		ConnectionState: connectionState,
-	}, withContext2(ctx, this.setDeviceSyncHandler))
+	}, withContext3(ctx, this.setDeviceSyncHandler))
 	if err != nil {
 		return result, err, http.StatusInternalServerError
 	}
@@ -717,7 +719,10 @@ func (this *Controller) setDevice(ctx context.Context, device models.Device) (re
 	return device, nil, http.StatusOK
 }
 
-func (this *Controller) setDeviceSyncHandler(ctx context.Context, oldDevice model.DeviceWithConnectionState, device model.DeviceWithConnectionState) (err error) {
+func (this *Controller) setDeviceSyncHandler(ctx context.Context, oldDevice model.DeviceWithConnectionState, device model.DeviceWithConnectionState, syncAudit model.SyncAudit[model.DeviceWithConnectionState]) (err error) {
+	//hubs and the generated device group that change with the device are consequences of this change
+	audit := this.auditOrSystem(syncAudit.Audit)
+	ctx = this.cascadeContext(ctx, audit)
 	err = this.EnsureInitialRights(ctx, this.config.DeviceTopic, device.Id, device.OwnerId)
 	if err != nil {
 		return fmt.Errorf("unable to ensure initial device permissions: %w", err)
@@ -751,7 +756,7 @@ func (this *Controller) setDeviceSyncHandler(ctx context.Context, oldDevice mode
 			}
 		}
 	}
-	err = this.publisher.PublishDevice(device.Device)
+	err = this.publisher.PublishDevice(device.Device, audit, previousDevice(syncAudit.Previous))
 	if err != nil {
 		return fmt.Errorf("unable to send device update to kafka: %w", err)
 	}
@@ -759,6 +764,7 @@ func (this *Controller) setDeviceSyncHandler(ctx context.Context, oldDevice mode
 }
 
 func (this *Controller) DeleteDevice(ctx context.Context, token string, id string) (error, int) {
+	ctx = this.withAudit(ctx, token)
 	ctx, _ = getTimeoutContext(ctx)
 	_, exists, err := this.db.GetDevice(ctx, id)
 	if err != nil {
@@ -804,7 +810,10 @@ func (this *Controller) deleteDeviceReferencesExceptGraphs(ctx context.Context, 
 	return this.RemoveGeneratedDeviceGroup(ctx, old.Id, old.OwnerId)
 }
 
-func (this *Controller) deleteDeviceSyncHandler(ctx context.Context, old model.DeviceWithConnectionState) (err error) {
+func (this *Controller) deleteDeviceSyncHandler(ctx context.Context, old model.DeviceWithConnectionState, syncAudit model.SyncAudit[model.DeviceWithConnectionState]) (err error) {
+	//graphs, things, hubs and device groups that referred to the device change as a consequence of the delete
+	audit := this.auditOrSystem(syncAudit.Audit)
+	ctx = this.cascadeContext(ctx, audit)
 	err = this.deleteDeviceReferences(ctx, old)
 	if err != nil {
 		return err
@@ -813,7 +822,7 @@ func (this *Controller) deleteDeviceSyncHandler(ctx context.Context, old model.D
 	if err != nil {
 		return err
 	}
-	err = this.publisher.PublishDeviceDelete(old.Device)
+	err = this.publisher.PublishDeviceDelete(old.Device, audit)
 	if err != nil {
 		return err
 	}
@@ -822,7 +831,7 @@ func (this *Controller) deleteDeviceSyncHandler(ctx context.Context, old model.D
 
 func (this *Controller) deleteDevice(ctx context.Context, id string) error {
 	ctx, _ = getTimeoutContext(ctx)
-	err := this.db.RemoveDevice(ctx, id, withContext(ctx, this.deleteDeviceSyncHandler))
+	err := this.db.RemoveDevice(ctx, id, withContext2(ctx, this.deleteDeviceSyncHandler))
 	if err != nil {
 		return err
 	}
@@ -973,6 +982,7 @@ func cloneDeviceWithConnectionState(src, dst *model.DeviceWithConnectionState) e
 // DeleteDevices is the batch variant of DeleteDevice: the rights of all existing ids are checked before the first one is deleted.
 // Unknown ids are ignored.
 func (this *Controller) DeleteDevices(ctx context.Context, token string, ids []string) (err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	ids = removeDuplicates(ids)
 	if len(ids) == 0 {
 		return nil, http.StatusOK
@@ -991,14 +1001,16 @@ func (this *Controller) DeleteDevices(ctx context.Context, token string, ids []s
 	if err != nil {
 		return err, code
 	}
-	err = this.db.RemoveDevices(ctx, existing, withContext(ctx, this.deleteDevicesSyncHandler))
+	err = this.db.RemoveDevices(ctx, existing, withContext2(ctx, this.deleteDevicesSyncHandler))
 	if err != nil {
 		return err, http.StatusInternalServerError
 	}
 	return nil, http.StatusOK
 }
 
-func (this *Controller) deleteDevicesSyncHandler(ctx context.Context, olds []model.DeviceWithConnectionState) (err error) {
+func (this *Controller) deleteDevicesSyncHandler(ctx context.Context, olds []model.DeviceWithConnectionState, audit *models.AuditInfo) (err error) {
+	audit = this.auditOrSystem(audit)
+	ctx = this.cascadeContext(ctx, audit)
 	ids := make([]string, 0, len(olds))
 	for _, old := range olds {
 		ids = append(ids, old.Id)
@@ -1021,5 +1033,12 @@ func (this *Controller) deleteDevicesSyncHandler(ctx context.Context, olds []mod
 	for _, old := range olds {
 		devices = append(devices, old.Device)
 	}
-	return this.publisher.PublishDeviceDeletes(devices)
+	return this.publisher.PublishDeviceDeletes(devices, this.auditOrSystem(audit))
+}
+
+func previousDevice(previous *model.DeviceWithConnectionState) *models.Device {
+	if previous == nil {
+		return nil
+	}
+	return &previous.Device
 }

@@ -31,17 +31,21 @@ type DeviceGroupCommand struct {
 	Id          string             `json:"id"`
 	DeviceGroup models.DeviceGroup `json:"device_group"`
 
+	// Audit says who triggered the change and when. Previous is the state before the change, it is empty for new resources.
+	Audit    *models.AuditInfo   `json:"audit,omitempty"`
+	Previous *models.DeviceGroup `json:"previous,omitempty"`
+
 	//field has been removed but can still exist as value in kafka
 	//StrictWaitBeforeDone bool          `json:"strict_wait_before_done"`
 }
 
-func (this *Publisher) PublishDeviceGroup(group models.DeviceGroup) (err error) {
-	cmd := DeviceGroupCommand{Command: "PUT", Id: group.Id, DeviceGroup: group}
+func (this *Publisher) PublishDeviceGroup(group models.DeviceGroup, audit *models.AuditInfo, previous *models.DeviceGroup) (err error) {
+	cmd := DeviceGroupCommand{Command: "PUT", Id: group.Id, DeviceGroup: group, Audit: audit, Previous: previous}
 	return this.PublishDeviceGroupCommand(cmd)
 }
 
-func (this *Publisher) PublishDeviceGroupDelete(id string) error {
-	cmd := DeviceGroupCommand{Command: "DELETE", Id: id}
+func (this *Publisher) PublishDeviceGroupDelete(old models.DeviceGroup, audit *models.AuditInfo) error {
+	cmd := DeviceGroupCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old}
 	return this.PublishDeviceGroupCommand(cmd)
 }
 
@@ -67,10 +71,10 @@ func (this *Publisher) PublishDeviceGroupCommand(cmd DeviceGroupCommand) error {
 }
 
 // PublishDeviceGroupDeletes publishes the same messages as PublishDeviceGroupDelete would for each element, but with a single write.
-func (this *Publisher) PublishDeviceGroupDeletes(ids []string) error {
-	cmds := make([]DeviceGroupCommand, 0, len(ids))
-	for _, id := range ids {
-		cmds = append(cmds, DeviceGroupCommand{Command: "DELETE", Id: id})
+func (this *Publisher) PublishDeviceGroupDeletes(olds []models.DeviceGroup, audit *models.AuditInfo) error {
+	cmds := make([]DeviceGroupCommand, 0, len(olds))
+	for _, old := range olds {
+		cmds = append(cmds, DeviceGroupCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old})
 	}
 	return writeCommands(this.config.GetLogger(), this.devicegroups, "device-group", cmds, func(cmd DeviceGroupCommand) string { return cmd.Id })
 }

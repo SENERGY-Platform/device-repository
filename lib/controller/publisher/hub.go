@@ -31,17 +31,21 @@ type HubCommand struct {
 	Id      string     `json:"id"`
 	Hub     models.Hub `json:"hub"`
 
+	// Audit says who triggered the change and when. Previous is the state before the change, it is empty for new resources.
+	Audit    *models.AuditInfo `json:"audit,omitempty"`
+	Previous *models.Hub       `json:"previous,omitempty"`
+
 	//field has been removed but can still exist as value in kafka
 	//StrictWaitBeforeDone bool          `json:"strict_wait_before_done"`
 }
 
-func (this *Publisher) PublishHub(hub models.Hub) (err error) {
-	cmd := HubCommand{Command: "PUT", Id: hub.Id, Hub: hub}
+func (this *Publisher) PublishHub(hub models.Hub, audit *models.AuditInfo, previous *models.Hub) (err error) {
+	cmd := HubCommand{Command: "PUT", Id: hub.Id, Hub: hub, Audit: audit, Previous: previous}
 	return this.PublishHubCommand(cmd)
 }
 
-func (this *Publisher) PublishHubDelete(hub models.Hub) error {
-	cmd := HubCommand{Command: "DELETE", Id: hub.Id, Hub: hub}
+func (this *Publisher) PublishHubDelete(hub models.Hub, audit *models.AuditInfo) error {
+	cmd := HubCommand{Command: "DELETE", Id: hub.Id, Hub: hub, Audit: audit, Previous: &hub}
 	return this.PublishHubCommand(cmd)
 }
 
@@ -67,10 +71,10 @@ func (this *Publisher) PublishHubCommand(cmd HubCommand) error {
 }
 
 // PublishHubDeletes publishes the same messages as PublishHubDelete would for each element, but with a single write.
-func (this *Publisher) PublishHubDeletes(hubs []models.Hub) error {
+func (this *Publisher) PublishHubDeletes(hubs []models.Hub, audit *models.AuditInfo) error {
 	cmds := make([]HubCommand, 0, len(hubs))
 	for _, e := range hubs {
-		cmds = append(cmds, HubCommand{Command: "DELETE", Id: e.Id, Hub: e})
+		cmds = append(cmds, HubCommand{Command: "DELETE", Id: e.Id, Hub: e, Audit: audit, Previous: &e})
 	}
 	return writeCommands(this.config.GetLogger(), this.hubs, "hub", cmds, func(cmd HubCommand) string { return cmd.Id })
 }

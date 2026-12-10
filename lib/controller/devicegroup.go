@@ -440,6 +440,7 @@ func validateDeviceGroupNotGenerated(dg models.DeviceGroup) (error, int) {
 }
 
 func (this *Controller) SetDeviceGroup(ctx context.Context, token string, dg models.DeviceGroup) (result models.DeviceGroup, err error, errCode int) {
+	ctx = this.withAudit(ctx, token)
 	jwtToken, err := jwt.Parse(token)
 	if err != nil {
 		return result, err, http.StatusInternalServerError
@@ -531,22 +532,23 @@ func permissionListFromString(str string) (result client.PermissionList, err err
 	return result, nil
 }
 
-func (this *Controller) setDeviceGroupSyncHandler(ctx context.Context, dg models.DeviceGroup, user string) error {
+func (this *Controller) setDeviceGroupSyncHandler(ctx context.Context, dg models.DeviceGroup, user string, syncAudit model.SyncAudit[models.DeviceGroup]) error {
 	if user != "" {
 		err := this.EnsureInitialRights(ctx, this.config.DeviceGroupTopic, dg.Id, user)
 		if err != nil {
 			return err
 		}
 	}
-	return this.publisher.PublishDeviceGroup(dg)
+	return this.publisher.PublishDeviceGroup(dg, this.auditOrSystem(syncAudit.Audit), syncAudit.Previous)
 }
 
 func (this *Controller) setDeviceGroup(ctx context.Context, deviceGroup models.DeviceGroup, owner string) (err error) {
 	ctx, _ = getTimeoutContext(ctx)
-	return this.db.SetDeviceGroup(ctx, deviceGroup, withContext2(ctx, this.setDeviceGroupSyncHandler), owner)
+	return this.db.SetDeviceGroup(ctx, deviceGroup, withContext3(ctx, this.setDeviceGroupSyncHandler), owner)
 }
 
 func (this *Controller) DeleteDeviceGroup(ctx context.Context, token string, id string) (err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	err = preventIdModifier(id)
 	if err != nil {
 		return err, http.StatusBadRequest
@@ -579,17 +581,17 @@ func (this *Controller) DeleteDeviceGroup(ctx context.Context, token string, id 
 	return nil, http.StatusOK
 }
 
-func (this *Controller) deleteDeviceGroupSyncHandler(ctx context.Context, dg models.DeviceGroup) (err error) {
+func (this *Controller) deleteDeviceGroupSyncHandler(ctx context.Context, dg models.DeviceGroup, syncAudit model.SyncAudit[models.DeviceGroup]) (err error) {
 	err = this.RemoveRights(ctx, this.config.DeviceGroupTopic, dg.Id)
 	if err != nil {
 		return err
 	}
-	return this.publisher.PublishDeviceGroupDelete(dg.Id)
+	return this.publisher.PublishDeviceGroupDelete(dg, this.auditOrSystem(syncAudit.Audit))
 }
 
 func (this *Controller) deleteDeviceGroup(ctx context.Context, id string) error {
 	ctx, _ = getTimeoutContext(ctx)
-	err := this.db.RemoveDeviceGroup(ctx, id, withContext(ctx, this.deleteDeviceGroupSyncHandler))
+	err := this.db.RemoveDeviceGroup(ctx, id, withContext2(ctx, this.deleteDeviceGroupSyncHandler))
 	if err != nil {
 		return err
 	}
@@ -631,6 +633,7 @@ func (this *Controller) withCurrentDeviceGroupCriteria(ctx context.Context, dg m
 // It runs in the background because the generated groups alone are one per device, and
 // answers with 202 once started. Progress and result are only logged.
 func (this *Controller) RecomputeDeviceGroupCriteria(ctx context.Context, token string, ids []string) (err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	jwtToken, err := jwt.Parse(token)
 	if err != nil {
 		return err, http.StatusBadRequest
@@ -719,6 +722,7 @@ func sortedCriteriaShorts(criteria []models.DeviceGroupFilterCriteria) []string 
 // DeleteDeviceGroups is the batch variant of DeleteDeviceGroup: the rights of all existing ids are checked before the first one is deleted.
 // Unknown ids are ignored.
 func (this *Controller) DeleteDeviceGroups(ctx context.Context, token string, ids []string) (err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	ids = removeDuplicates(ids)
 	if len(ids) == 0 {
 		return nil, http.StatusOK
@@ -752,14 +756,14 @@ func (this *Controller) DeleteDeviceGroups(ctx context.Context, token string, id
 			return fmt.Errorf("unable to delete %v: %w", dg.Id, err), code
 		}
 	}
-	err = this.db.RemoveDeviceGroups(ctx, existing, withContext(ctx, this.deleteDeviceGroupsSyncHandler))
+	err = this.db.RemoveDeviceGroups(ctx, existing, withContext2(ctx, this.deleteDeviceGroupsSyncHandler))
 	if err != nil {
 		return err, http.StatusInternalServerError
 	}
 	return nil, http.StatusOK
 }
 
-func (this *Controller) deleteDeviceGroupsSyncHandler(ctx context.Context, olds []models.DeviceGroup) (err error) {
+func (this *Controller) deleteDeviceGroupsSyncHandler(ctx context.Context, olds []models.DeviceGroup, audit *models.AuditInfo) (err error) {
 	ids := make([]string, 0, len(olds))
 	for _, old := range olds {
 		ids = append(ids, old.Id)
@@ -768,5 +772,5 @@ func (this *Controller) deleteDeviceGroupsSyncHandler(ctx context.Context, olds 
 	if err != nil {
 		return err
 	}
-	return this.publisher.PublishDeviceGroupDeletes(ids)
+	return this.publisher.PublishDeviceGroupDeletes(olds, this.auditOrSystem(audit))
 }

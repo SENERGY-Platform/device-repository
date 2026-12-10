@@ -27,23 +27,23 @@ import (
 	"github.com/SENERGY-Platform/models/go/models"
 )
 
-func (db *DB) GetDevice(_ context.Context, id string) (device model.DeviceWithConnectionState, exists bool, err error) {
+func (db *DB) GetDevice(ctx context.Context, id string) (device model.DeviceWithConnectionState, exists bool, err error) {
 	return get(id, db.devices)
 }
 
-func (db *DB) RetryDeviceSync(lockduration time.Duration, syncDeleteHandler func(model.DeviceWithConnectionState) error, syncHandler func(model.DeviceWithConnectionState) error) error {
+func (db *DB) RetryDeviceSync(lockduration time.Duration, syncDeleteHandler func(model.DeviceWithConnectionState, model.SyncAudit[model.DeviceWithConnectionState]) error, syncHandler func(model.DeviceWithConnectionState, model.SyncAudit[model.DeviceWithConnectionState]) error) error {
 	return nil
 }
 
-func (db *DB) SetDevice(_ context.Context, device model.DeviceWithConnectionState, syncHandler func(old model.DeviceWithConnectionState, new model.DeviceWithConnectionState) error) error {
-	return setWithOld(device.Id, db.devices, device, syncHandler)
+func (db *DB) SetDevice(ctx context.Context, device model.DeviceWithConnectionState, syncHandler func(old model.DeviceWithConnectionState, new model.DeviceWithConnectionState, audit model.SyncAudit[model.DeviceWithConnectionState]) error) error {
+	return setWithOld(ctx, device.Id, db.devices, device, syncHandler)
 }
 
-func (db *DB) RemoveDevice(_ context.Context, id string, syncDeleteHandler func(model.DeviceWithConnectionState) error) error {
-	return del(id, db.devices, syncDeleteHandler)
+func (db *DB) RemoveDevice(ctx context.Context, id string, syncDeleteHandler func(model.DeviceWithConnectionState, model.SyncAudit[model.DeviceWithConnectionState]) error) error {
+	return del(ctx, id, db.devices, syncDeleteHandler)
 }
 
-func (db *DB) GetDeviceByLocalId(_ context.Context, ownerId string, localId string) (device model.DeviceWithConnectionState, exists bool, err error) {
+func (db *DB) GetDeviceByLocalId(ctx context.Context, ownerId string, localId string) (device model.DeviceWithConnectionState, exists bool, err error) {
 	for i := range db.devices {
 		if db.devices[i].LocalId == localId && (!db.config.LocalIdUniqueForOwner || db.devices[i].OwnerId == ownerId) {
 			return db.devices[i], true, nil
@@ -142,6 +142,6 @@ func (db *DB) DesyncUnknownDevices(ctx context.Context, knownDevices []string) (
 	return nil
 }
 
-func (db *DB) RemoveDevices(_ context.Context, ids []string, syncDeleteHandler func([]model.DeviceWithConnectionState) error) error {
-	return delMany(ids, db.devices, syncDeleteHandler)
+func (db *DB) RemoveDevices(ctx context.Context, ids []string, syncDeleteHandler func([]model.DeviceWithConnectionState, *models.AuditInfo) error) error {
+	return delMany(ctx, ids, db.devices, syncDeleteHandler)
 }

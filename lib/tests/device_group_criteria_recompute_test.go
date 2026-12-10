@@ -186,7 +186,7 @@ func TestDeviceGroupCriteriaRecompute(t *testing.T) {
 			}
 			dg.Criteria = []models.DeviceGroupFilterCriteria{}
 			dg.SetShortCriteria()
-			err = db.SetDeviceGroup(ctx, dg, func(models.DeviceGroup, string) error { return nil }, user)
+			err = db.SetDeviceGroup(ctx, dg, func(models.DeviceGroup, string, model.SyncAudit[models.DeviceGroup]) error { return nil }, user)
 			if err != nil {
 				t.Error(err)
 				return

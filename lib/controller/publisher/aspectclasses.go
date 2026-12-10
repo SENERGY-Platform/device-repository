@@ -30,15 +30,19 @@ type AspectClassCommand struct {
 	Command     string             `json:"command"`
 	Id          string             `json:"id"`
 	AspectClass models.AspectClass `json:"aspect_class"`
+
+	// Audit says who triggered the change and when. Previous is the state before the change, it is empty for new resources.
+	Audit    *models.AuditInfo   `json:"audit,omitempty"`
+	Previous *models.AspectClass `json:"previous,omitempty"`
 }
 
-func (this *Publisher) PublishAspectClass(aspectClass models.AspectClass) (err error) {
-	cmd := AspectClassCommand{Command: "PUT", Id: aspectClass.Id, AspectClass: aspectClass}
+func (this *Publisher) PublishAspectClass(aspectClass models.AspectClass, audit *models.AuditInfo, previous *models.AspectClass) (err error) {
+	cmd := AspectClassCommand{Command: "PUT", Id: aspectClass.Id, AspectClass: aspectClass, Audit: audit, Previous: previous}
 	return this.PublishAspectClassCommand(cmd)
 }
 
-func (this *Publisher) PublishAspectClassDelete(id string) error {
-	cmd := AspectClassCommand{Command: "DELETE", Id: id}
+func (this *Publisher) PublishAspectClassDelete(old models.AspectClass, audit *models.AuditInfo) error {
+	cmd := AspectClassCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old}
 	return this.PublishAspectClassCommand(cmd)
 }
 
@@ -64,10 +68,10 @@ func (this *Publisher) PublishAspectClassCommand(cmd AspectClassCommand) error {
 }
 
 // PublishAspectClassDeletes publishes the same messages as PublishAspectClassDelete would for each element, but with a single write.
-func (this *Publisher) PublishAspectClassDeletes(ids []string) error {
-	cmds := make([]AspectClassCommand, 0, len(ids))
-	for _, id := range ids {
-		cmds = append(cmds, AspectClassCommand{Command: "DELETE", Id: id})
+func (this *Publisher) PublishAspectClassDeletes(olds []models.AspectClass, audit *models.AuditInfo) error {
+	cmds := make([]AspectClassCommand, 0, len(olds))
+	for _, old := range olds {
+		cmds = append(cmds, AspectClassCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old})
 	}
 	return writeCommands(this.config.GetLogger(), this.aspectclasses, "aspect-class", cmds, func(cmd AspectClassCommand) string { return cmd.Id })
 }

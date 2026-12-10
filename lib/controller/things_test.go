@@ -59,17 +59,17 @@ type thingPublisherMock struct {
 	graphs        []models.Graph
 }
 
-func (this *thingPublisherMock) PublishThing(thing models.Thing) error {
+func (this *thingPublisherMock) PublishThing(thing models.Thing, _ *models.AuditInfo, _ *models.Thing) error {
 	this.things = append(this.things, thing)
 	return nil
 }
 
-func (this *thingPublisherMock) PublishThingDelete(id string) error {
-	this.deletedThings = append(this.deletedThings, id)
+func (this *thingPublisherMock) PublishThingDelete(old models.Thing, _ *models.AuditInfo) error {
+	this.deletedThings = append(this.deletedThings, old.Id)
 	return nil
 }
 
-func (this *thingPublisherMock) PublishGraph(graph models.Graph) error {
+func (this *thingPublisherMock) PublishGraph(graph models.Graph, _ *models.AuditInfo, _ *models.Graph) error {
 	this.graphs = append(this.graphs, graph)
 	return nil
 }
@@ -100,7 +100,9 @@ func newThingTestController(t *testing.T) (ctrl *Controller, permClient client.C
 // thingTestDevice creates a device owned by graphTestUserId. If readableBy is not empty, that user may read it too.
 func thingTestDevice(t *testing.T, ctrl *Controller, permClient client.Client, id string, readableBy string) {
 	t.Helper()
-	err := ctrl.db.SetDevice(context.Background(), model.DeviceWithConnectionState{Device: models.Device{Id: id, LocalId: id, Name: id, OwnerId: graphTestUserId}}, func(old, new model.DeviceWithConnectionState) error { return nil })
+	err := ctrl.db.SetDevice(context.Background(), model.DeviceWithConnectionState{Device: models.Device{Id: id, LocalId: id, Name: id, OwnerId: graphTestUserId}}, func(old, new model.DeviceWithConnectionState, _ model.SyncAudit[model.DeviceWithConnectionState]) error {
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

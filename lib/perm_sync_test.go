@@ -18,6 +18,7 @@ package lib
 
 import (
 	"context"
+	"github.com/SENERGY-Platform/device-repository/v3/lib/model"
 	"slices"
 	"testing"
 
@@ -55,7 +56,7 @@ func TestSyncPermResourcesGraphs(t *testing.T) {
 		Owner: "u1",
 		Nodes: []models.Node{{Id: "1"}, {Id: "2"}},
 		Edges: []models.Edge{{Id: "1->2", FromNodeId: "1", ToNodeId: "2", Weight: 100}},
-	}, func(graph models.Graph) error { return nil })
+	}, func(graph models.Graph, _ model.SyncAudit[models.Graph]) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +114,7 @@ func TestSyncPermResourcesThings(t *testing.T) {
 		Id:      "t1",
 		Name:    "oven",
 		OwnerId: "u1",
-	}, func(thing models.Thing) error { return nil })
+	}, func(thing models.Thing, _ model.SyncAudit[models.Thing]) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}

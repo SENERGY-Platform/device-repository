@@ -28,11 +28,12 @@ import (
 	"github.com/SENERGY-Platform/service-commons/pkg/jwt"
 )
 
-func (this *Controller) setConceptSyncHandler(ctx context.Context, c models.Concept) error {
-	return this.publisher.PublishConcept(c)
+func (this *Controller) setConceptSyncHandler(ctx context.Context, c models.Concept, syncAudit model.SyncAudit[models.Concept]) error {
+	return this.publisher.PublishConcept(c, this.auditOrSystem(syncAudit.Audit), syncAudit.Previous)
 }
 
 func (this *Controller) SetConcept(ctx context.Context, token string, concept models.Concept) (result models.Concept, err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	jwtToken, err := jwt.Parse(token)
 	if err != nil {
 		return result, err, http.StatusInternalServerError
@@ -69,15 +70,16 @@ func (this *Controller) SetConcept(ctx context.Context, token string, concept mo
 
 func (this *Controller) setConcept(ctx context.Context, concept models.Concept) (err error) {
 	ctx, _ = getTimeoutContext(ctx)
-	err = this.db.SetConcept(ctx, concept, withContext(ctx, this.setConceptSyncHandler))
+	err = this.db.SetConcept(ctx, concept, withContext2(ctx, this.setConceptSyncHandler))
 	return err
 }
 
-func (this *Controller) deleteConceptSyncHandler(ctx context.Context, c models.Concept) error {
-	return this.publisher.PublishConceptDelete(c.Id)
+func (this *Controller) deleteConceptSyncHandler(ctx context.Context, c models.Concept, syncAudit model.SyncAudit[models.Concept]) error {
+	return this.publisher.PublishConceptDelete(c, this.auditOrSystem(syncAudit.Audit))
 }
 
 func (this *Controller) DeleteConcept(ctx context.Context, token string, id string) (error, int) {
+	ctx = this.withAudit(ctx, token)
 	jwtToken, err := jwt.Parse(token)
 	if err != nil {
 		return err, http.StatusInternalServerError
@@ -90,7 +92,7 @@ func (this *Controller) DeleteConcept(ctx context.Context, token string, id stri
 		return err, code
 	}
 	ctx, _ = getTimeoutContext(ctx)
-	err = this.db.RemoveConcept(ctx, id, withContext(ctx, this.deleteConceptSyncHandler))
+	err = this.db.RemoveConcept(ctx, id, withContext2(ctx, this.deleteConceptSyncHandler))
 	if err != nil {
 		return err, http.StatusInternalServerError
 	}
@@ -202,6 +204,7 @@ func (this *Controller) ValidateConceptDelete(ctx context.Context, id string) (e
 
 // DeleteConcepts is the batch variant of DeleteConcept: all ids are checked before the first one is deleted.
 func (this *Controller) DeleteConcepts(ctx context.Context, token string, ids []string) (err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	ids = removeDuplicates(ids)
 	if len(ids) == 0 {
 		return nil, http.StatusOK
@@ -216,17 +219,17 @@ func (this *Controller) DeleteConcepts(ctx context.Context, token string, ids []
 	}
 	ctx, cancel := getBatchTimeoutContext(ctx)
 	defer cancel()
-	err = this.db.RemoveConcepts(ctx, ids, withContext(ctx, this.deleteConceptsSyncHandler))
+	err = this.db.RemoveConcepts(ctx, ids, withContext2(ctx, this.deleteConceptsSyncHandler))
 	if err != nil {
 		return err, http.StatusInternalServerError
 	}
 	return nil, http.StatusOK
 }
 
-func (this *Controller) deleteConceptsSyncHandler(ctx context.Context, elements []models.Concept) error {
+func (this *Controller) deleteConceptsSyncHandler(ctx context.Context, elements []models.Concept, audit *models.AuditInfo) error {
 	ids := make([]string, 0, len(elements))
 	for _, element := range elements {
 		ids = append(ids, element.Id)
 	}
-	return this.publisher.PublishConceptDeletes(ids)
+	return this.publisher.PublishConceptDeletes(elements, this.auditOrSystem(audit))
 }

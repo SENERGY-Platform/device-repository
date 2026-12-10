@@ -24,6 +24,7 @@ import (
 	"net"
 	"net/http"
 	"reflect"
+	"regexp"
 	"runtime/debug"
 	"strings"
 
@@ -32,7 +33,9 @@ import (
 	"github.com/SENERGY-Platform/device-repository/v3/lib/model"
 	"github.com/SENERGY-Platform/gin-middleware/otelx"
 	"github.com/SENERGY-Platform/permissions-v2/pkg/client"
+	permmodel "github.com/SENERGY-Platform/permissions-v2/pkg/model"
 	"github.com/SENERGY-Platform/service-commons/pkg/accesslog"
+	"github.com/google/uuid"
 )
 
 type EndpointMethod = func(config configuration.Config, router *http.ServeMux, ctrl Controller)
@@ -109,7 +112,7 @@ func GetRouter(config configuration.Config, control Controller) http.Handler {
 	if config.AsMgwMirror {
 		result = util.NewMirrorMiddleware(result, config, control)
 	}
-	return withHealth(config, control, withTracing(config, withoutCancel(result)))
+	return withHealth(config, control, withTracing(config, withoutCancel(withRequestId(result))))
 }
 
 // MirrorHealthReporter is implemented by the controller; it is not part of Controller because that
@@ -169,6 +172,22 @@ func withTracing(config configuration.Config, handler http.Handler) http.Handler
 func withoutCancel(handler http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		handler.ServeHTTP(writer, request.WithContext(context.WithoutCancel(request.Context())))
+	})
+}
+
+var requestIdPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
+
+// withRequestId puts the id of the request into its context: the value of the header X-Request-Id if it is a valid id,
+// otherwise a new one. The audit entries of the changes the request causes carry it, and the permissions client
+// forwards it, so that all effects of one request can be correlated.
+func withRequestId(handler http.Handler) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		id := request.Header.Get("X-Request-Id")
+		if !requestIdPattern.MatchString(id) {
+			id = uuid.NewString()
+		}
+		ctx := permmodel.ContextWithRequestId(model.WithRequestId(request.Context(), id), id)
+		handler.ServeHTTP(writer, request.WithContext(ctx))
 	})
 }
 

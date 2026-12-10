@@ -32,6 +32,7 @@ import (
 )
 
 func (this *Controller) SetLocation(ctx context.Context, token string, location models.Location) (result models.Location, err error, errCode int) {
+	ctx = this.withAudit(ctx, token)
 	if location.Id != "" {
 		ctx, _ := getTimeoutContext(ctx)
 		_, exists, err := this.db.GetLocation(ctx, location.Id)
@@ -75,6 +76,7 @@ func (this *Controller) SetLocation(ctx context.Context, token string, location 
 }
 
 func (this *Controller) DeleteLocation(ctx context.Context, token string, id string) (err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	if err := preventIdModifier(id); err != nil {
 		return err, http.StatusBadRequest
 	}
@@ -100,30 +102,30 @@ func (this *Controller) DeleteLocation(ctx context.Context, token string, id str
 	return nil, http.StatusOK
 }
 
-func (this *Controller) setLocationSyncHandler(ctx context.Context, location models.Location, user string) (err error) {
+func (this *Controller) setLocationSyncHandler(ctx context.Context, location models.Location, user string, syncAudit model.SyncAudit[models.Location]) (err error) {
 	err = this.EnsureInitialRights(ctx, this.config.LocationTopic, location.Id, user)
 	if err != nil {
 		return err
 	}
-	return this.publisher.PublishLocation(location)
+	return this.publisher.PublishLocation(location, this.auditOrSystem(syncAudit.Audit), syncAudit.Previous)
 }
 
 func (this *Controller) setLocation(ctx context.Context, location models.Location, owner string) error {
 	ctx, _ = getTimeoutContext(ctx)
-	return this.db.SetLocation(ctx, location, withContext2(ctx, this.setLocationSyncHandler), owner)
+	return this.db.SetLocation(ctx, location, withContext3(ctx, this.setLocationSyncHandler), owner)
 }
 
-func (this *Controller) deleteLocationSyncHandler(ctx context.Context, location models.Location) error {
+func (this *Controller) deleteLocationSyncHandler(ctx context.Context, location models.Location, syncAudit model.SyncAudit[models.Location]) error {
 	err := this.RemoveRights(ctx, this.config.LocationTopic, location.Id)
 	if err != nil {
 		return err
 	}
-	return this.publisher.PublishLocationDelete(location.Id)
+	return this.publisher.PublishLocationDelete(location, this.auditOrSystem(syncAudit.Audit))
 }
 
 func (this *Controller) deleteLocation(ctx context.Context, id string) error {
 	ctx, _ = getTimeoutContext(ctx)
-	return this.db.RemoveLocation(ctx, id, withContext(ctx, this.deleteLocationSyncHandler))
+	return this.db.RemoveLocation(ctx, id, withContext2(ctx, this.deleteLocationSyncHandler))
 }
 
 func (this *Controller) GetLocation(ctx context.Context, id string, token string) (result models.Location, err error, code int) {
@@ -270,6 +272,7 @@ func (this *Controller) extendLocation(ctx context.Context, token string, locati
 // DeleteLocations is the batch variant of DeleteLocation: the rights of all existing ids are checked before the first one is deleted.
 // Unknown ids are ignored.
 func (this *Controller) DeleteLocations(ctx context.Context, token string, ids []string) (err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	ids = removeDuplicates(ids)
 	if len(ids) == 0 {
 		return nil, http.StatusOK
@@ -294,14 +297,14 @@ func (this *Controller) DeleteLocations(ctx context.Context, token string, ids [
 	if err != nil {
 		return err, code
 	}
-	err = this.db.RemoveLocations(ctx, existing, withContext(ctx, this.deleteLocationsSyncHandler))
+	err = this.db.RemoveLocations(ctx, existing, withContext2(ctx, this.deleteLocationsSyncHandler))
 	if err != nil {
 		return err, http.StatusInternalServerError
 	}
 	return nil, http.StatusOK
 }
 
-func (this *Controller) deleteLocationsSyncHandler(ctx context.Context, olds []models.Location) (err error) {
+func (this *Controller) deleteLocationsSyncHandler(ctx context.Context, olds []models.Location, audit *models.AuditInfo) (err error) {
 	ids := make([]string, 0, len(olds))
 	for _, old := range olds {
 		ids = append(ids, old.Id)
@@ -310,5 +313,5 @@ func (this *Controller) deleteLocationsSyncHandler(ctx context.Context, olds []m
 	if err != nil {
 		return err
 	}
-	return this.publisher.PublishLocationDeletes(ids)
+	return this.publisher.PublishLocationDeletes(olds, this.auditOrSystem(audit))
 }

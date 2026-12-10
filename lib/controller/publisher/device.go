@@ -31,17 +31,21 @@ type DeviceCommand struct {
 	Id      string        `json:"id"`
 	Device  models.Device `json:"device"`
 
+	// Audit says who triggered the change and when. Previous is the state before the change, it is empty for new resources.
+	Audit    *models.AuditInfo `json:"audit,omitempty"`
+	Previous *models.Device    `json:"previous,omitempty"`
+
 	//field has been removed but can still exist as value in kafka
 	//StrictWaitBeforeDone bool          `json:"strict_wait_before_done"`
 }
 
-func (this *Publisher) PublishDevice(device models.Device) (err error) {
-	cmd := DeviceCommand{Command: "PUT", Id: device.Id, Device: device}
+func (this *Publisher) PublishDevice(device models.Device, audit *models.AuditInfo, previous *models.Device) (err error) {
+	cmd := DeviceCommand{Command: "PUT", Id: device.Id, Device: device, Audit: audit, Previous: previous}
 	return this.PublishDeviceCommand(cmd)
 }
 
-func (this *Publisher) PublishDeviceDelete(device models.Device) error {
-	cmd := DeviceCommand{Command: "DELETE", Id: device.Id, Device: device}
+func (this *Publisher) PublishDeviceDelete(device models.Device, audit *models.AuditInfo) error {
+	cmd := DeviceCommand{Command: "DELETE", Id: device.Id, Device: device, Audit: audit, Previous: &device}
 	return this.PublishDeviceCommand(cmd)
 }
 
@@ -67,10 +71,10 @@ func (this *Publisher) PublishDeviceCommand(cmd DeviceCommand) error {
 }
 
 // PublishDeviceDeletes publishes the same messages as PublishDeviceDelete would for each element, but with a single write.
-func (this *Publisher) PublishDeviceDeletes(devices []models.Device) error {
+func (this *Publisher) PublishDeviceDeletes(devices []models.Device, audit *models.AuditInfo) error {
 	cmds := make([]DeviceCommand, 0, len(devices))
 	for _, e := range devices {
-		cmds = append(cmds, DeviceCommand{Command: "DELETE", Id: e.Id, Device: e})
+		cmds = append(cmds, DeviceCommand{Command: "DELETE", Id: e.Id, Device: e, Audit: audit, Previous: &e})
 	}
 	return writeCommands(this.config.GetLogger(), this.devices, "device", cmds, func(cmd DeviceCommand) string { return cmd.Id })
 }

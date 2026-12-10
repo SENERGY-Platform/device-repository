@@ -30,15 +30,19 @@ type ThingCommand struct {
 	Command string       `json:"command"`
 	Id      string       `json:"id"`
 	Thing   models.Thing `json:"thing"`
+
+	// Audit says who triggered the change and when. Previous is the state before the change, it is empty for new resources.
+	Audit    *models.AuditInfo `json:"audit,omitempty"`
+	Previous *models.Thing     `json:"previous,omitempty"`
 }
 
-func (this *Publisher) PublishThing(thing models.Thing) (err error) {
-	cmd := ThingCommand{Command: "PUT", Id: thing.Id, Thing: thing}
+func (this *Publisher) PublishThing(thing models.Thing, audit *models.AuditInfo, previous *models.Thing) (err error) {
+	cmd := ThingCommand{Command: "PUT", Id: thing.Id, Thing: thing, Audit: audit, Previous: previous}
 	return this.PublishThingCommand(cmd)
 }
 
-func (this *Publisher) PublishThingDelete(id string) error {
-	cmd := ThingCommand{Command: "DELETE", Id: id}
+func (this *Publisher) PublishThingDelete(old models.Thing, audit *models.AuditInfo) error {
+	cmd := ThingCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old}
 	return this.PublishThingCommand(cmd)
 }
 
@@ -64,10 +68,10 @@ func (this *Publisher) PublishThingCommand(cmd ThingCommand) error {
 }
 
 // PublishThingDeletes publishes the same messages as PublishThingDelete would for each element, but with a single write.
-func (this *Publisher) PublishThingDeletes(ids []string) error {
-	cmds := make([]ThingCommand, 0, len(ids))
-	for _, id := range ids {
-		cmds = append(cmds, ThingCommand{Command: "DELETE", Id: id})
+func (this *Publisher) PublishThingDeletes(olds []models.Thing, audit *models.AuditInfo) error {
+	cmds := make([]ThingCommand, 0, len(olds))
+	for _, old := range olds {
+		cmds = append(cmds, ThingCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old})
 	}
 	return writeCommands(this.config.GetLogger(), this.things, "thing", cmds, func(cmd ThingCommand) string { return cmd.Id })
 }

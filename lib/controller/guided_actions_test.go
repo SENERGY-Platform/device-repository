@@ -453,7 +453,7 @@ type thingRacingDB struct {
 	calls       int
 }
 
-func (this *thingRacingDB) SetThingIfRevision(ctx context.Context, thing models.Thing, revision int64, syncHandler func(models.Thing) error) (bool, error) {
+func (this *thingRacingDB) SetThingIfRevision(ctx context.Context, thing models.Thing, revision int64, syncHandler func(models.Thing, model.SyncAudit[models.Thing]) error) (bool, error) {
 	this.calls++
 	if this.beforeWrite != nil {
 		race := this.beforeWrite
@@ -595,7 +595,7 @@ type alwaysLosingThings struct {
 	calls int
 }
 
-func (this *alwaysLosingThings) SetThingIfRevision(ctx context.Context, thing models.Thing, revision int64, syncHandler func(models.Thing) error) (bool, error) {
+func (this *alwaysLosingThings) SetThingIfRevision(ctx context.Context, thing models.Thing, revision int64, syncHandler func(models.Thing, model.SyncAudit[models.Thing]) error) (bool, error) {
 	this.calls++
 	return false, nil
 }

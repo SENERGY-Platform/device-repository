@@ -124,17 +124,17 @@ type AspectWithSyncInfo struct {
 	SyncInfo      `bson:",inline"`
 }
 
-func (this *Mongo) SetAspect(ctx context.Context, aspect models.Aspect, syncHandler func(models.Aspect) error) (err error) {
+func (this *Mongo) SetAspect(ctx context.Context, aspect models.Aspect, syncHandler func(models.Aspect, model.SyncAudit[models.Aspect]) error) (err error) {
 	timestamp := time.Now().Unix()
 	collection := this.aspectCollection()
-	_, err = this.aspectCollection().ReplaceOne(ctx, bson.M{AspectBson.Id: aspect.Id}, AspectWithSyncInfo{
+	before, _, token, err := replaceWithAudit(ctx, this.aspectCollection(), bson.M{AspectBson.Id: aspect.Id}, AspectWithSyncInfo{
 		Aspect: aspect,
 		SyncInfo: SyncInfo{
 			SyncTodo:          true,
 			SyncDelete:        false,
 			SyncUnixTimestamp: timestamp,
 		},
-	}, options.Replace().SetUpsert(true))
+	}, true)
 	if err != nil {
 		return err
 	}
@@ -142,12 +142,12 @@ func (this *Mongo) SetAspect(ctx context.Context, aspect models.Aspect, syncHand
 	if err != nil {
 		return err
 	}
-	err = syncHandler(aspect)
+	err = syncHandler(aspect, syncAuditOfWrite[models.Aspect](model.AuditInfoFromContext(ctx), before))
 	if err != nil {
 		log.Printf("WARNING: error in SetAspect::syncHandler %v, will be retried later\n", err)
 		return nil
 	}
-	err = this.setSynced(ctx, collection, AspectBson.Id, aspect.Id, timestamp)
+	err = this.setSynced(ctx, collection, AspectBson.Id, aspect.Id, timestamp, token)
 	if err != nil {
 		log.Printf("WARNING: error in SetAspect::setSynced %v, will be retried later\n", err)
 		return nil
@@ -155,7 +155,7 @@ func (this *Mongo) SetAspect(ctx context.Context, aspect models.Aspect, syncHand
 	return nil
 }
 
-func (this *Mongo) RemoveAspect(ctx context.Context, id string, syncDeleteHandler func(models.Aspect) error) error {
+func (this *Mongo) RemoveAspect(ctx context.Context, id string, syncDeleteHandler func(models.Aspect, model.SyncAudit[models.Aspect]) error) error {
 	old, exists, err := this.GetAspect(ctx, id)
 	if err != nil {
 		return err
@@ -172,7 +172,7 @@ func (this *Mongo) RemoveAspect(ctx context.Context, id string, syncDeleteHandle
 	if err != nil {
 		return err
 	}
-	err = syncDeleteHandler(old)
+	err = syncDeleteHandler(old, syncAuditOfRemove(ctx, old))
 	if err != nil {
 		log.Printf("WARNING: error in RemoveAspect::syncDeleteHandler %v, will be retried later\n", err)
 		return nil
@@ -185,7 +185,7 @@ func (this *Mongo) RemoveAspect(ctx context.Context, id string, syncDeleteHandle
 	return nil
 }
 
-func (this *Mongo) RetryAspectSync(lockduration time.Duration, syncDeleteHandler func(models.Aspect) error, syncHandler func(models.Aspect) error) error {
+func (this *Mongo) RetryAspectSync(lockduration time.Duration, syncDeleteHandler func(models.Aspect, model.SyncAudit[models.Aspect]) error, syncHandler func(models.Aspect, model.SyncAudit[models.Aspect]) error) error {
 	collection := this.aspectCollection()
 	jobs, err := FetchSyncJobs[AspectWithSyncInfo](collection, lockduration, FetchSyncJobsDefaultBatchSize)
 	if err != nil {
@@ -193,7 +193,7 @@ func (this *Mongo) RetryAspectSync(lockduration time.Duration, syncDeleteHandler
 	}
 	for _, job := range jobs {
 		if job.SyncDelete {
-			err = syncDeleteHandler(job.Aspect)
+			err = syncDeleteHandler(job.Aspect, syncAuditOfDelete(job.SyncAudit, job.Aspect))
 			if err != nil {
 				log.Printf("WARNING: error in RetryAspectSync::syncDeleteHandler %v, will be retried later\n", err)
 				continue
@@ -215,7 +215,7 @@ func (this *Mongo) RetryAspectSync(lockduration time.Duration, syncDeleteHandler
 				continue
 			}
 		} else if job.SyncTodo {
-			err = syncHandler(job.Aspect)
+			err = syncHandler(job.Aspect, syncAuditOfSet[models.Aspect](job.SyncAudit))
 			if err != nil {
 				log.Printf("WARNING: error in RetryAspectSync::syncHandler %v, will be retried later\n", err)
 				continue
@@ -228,7 +228,7 @@ func (this *Mongo) RetryAspectSync(lockduration time.Duration, syncDeleteHandler
 				continue
 			}
 			ctx, _ := getTimeoutContext()
-			err = this.setSynced(ctx, collection, AspectBson.Id, job.Id, job.SyncUnixTimestamp)
+			err = this.setSynced(ctx, collection, AspectBson.Id, job.Id, job.SyncUnixTimestamp, job.SyncToken)
 			if err != nil {
 				log.Printf("WARNING: error in RetryAspectSync::setSynced %v, will be retried later\n", err)
 				continue
@@ -318,7 +318,7 @@ func (this *Mongo) listAspectsWithFunctionType(ctx context.Context, controlling 
 }
 
 // RemoveAspects is the batch variant of the single remove method, see removeMany.
-func (this *Mongo) RemoveAspects(ctx context.Context, ids []string, syncDeleteHandler func([]models.Aspect) error) error {
+func (this *Mongo) RemoveAspects(ctx context.Context, ids []string, syncDeleteHandler func([]models.Aspect, *models.AuditInfo) error) error {
 	return removeMany(ctx, this.config.GetLogger(), "RemoveAspects", this.aspectCollection(), AspectBson.Id, ids,
 		func([]models.Aspect, []string) error {
 			return this.setLastUpdateTimestampForOwners(ctx, this.config.MongoAspectCollection, []string{""})

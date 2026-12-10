@@ -31,17 +31,21 @@ type CharacteristicCommand struct {
 	Id             string                `json:"id"`
 	Characteristic models.Characteristic `json:"characteristic"`
 
+	// Audit says who triggered the change and when. Previous is the state before the change, it is empty for new resources.
+	Audit    *models.AuditInfo      `json:"audit,omitempty"`
+	Previous *models.Characteristic `json:"previous,omitempty"`
+
 	//field has been removed but can still exist as value in kafka
 	//StrictWaitBeforeDone bool          `json:"strict_wait_before_done"`
 }
 
-func (this *Publisher) PublishCharacteristic(characteristic models.Characteristic) (err error) {
-	cmd := CharacteristicCommand{Command: "PUT", Id: characteristic.Id, Characteristic: characteristic}
+func (this *Publisher) PublishCharacteristic(characteristic models.Characteristic, audit *models.AuditInfo, previous *models.Characteristic) (err error) {
+	cmd := CharacteristicCommand{Command: "PUT", Id: characteristic.Id, Characteristic: characteristic, Audit: audit, Previous: previous}
 	return this.PublishCharacteristicCommand(cmd)
 }
 
-func (this *Publisher) PublishCharacteristicDelete(id string) error {
-	cmd := CharacteristicCommand{Command: "DELETE", Id: id}
+func (this *Publisher) PublishCharacteristicDelete(old models.Characteristic, audit *models.AuditInfo) error {
+	cmd := CharacteristicCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old}
 	return this.PublishCharacteristicCommand(cmd)
 }
 
@@ -67,10 +71,10 @@ func (this *Publisher) PublishCharacteristicCommand(cmd CharacteristicCommand) e
 }
 
 // PublishCharacteristicDeletes publishes the same messages as PublishCharacteristicDelete would for each element, but with a single write.
-func (this *Publisher) PublishCharacteristicDeletes(ids []string) error {
-	cmds := make([]CharacteristicCommand, 0, len(ids))
-	for _, id := range ids {
-		cmds = append(cmds, CharacteristicCommand{Command: "DELETE", Id: id})
+func (this *Publisher) PublishCharacteristicDeletes(olds []models.Characteristic, audit *models.AuditInfo) error {
+	cmds := make([]CharacteristicCommand, 0, len(olds))
+	for _, old := range olds {
+		cmds = append(cmds, CharacteristicCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old})
 	}
 	return writeCommands(this.config.GetLogger(), this.characteristics, "characteristic", cmds, func(cmd CharacteristicCommand) string { return cmd.Id })
 }

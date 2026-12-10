@@ -17,189 +17,180 @@
 package testenv
 
 import (
-	"github.com/SENERGY-Platform/device-repository/v3/lib/model"
 	"github.com/SENERGY-Platform/models/go/models"
 	"github.com/SENERGY-Platform/service-commons/pkg/donewait"
 )
 
 type VoidProducerMock struct{}
 
-func (v VoidProducerMock) PublishDevice(device models.Device) (err error) {
-	return nil
-}
-
-func (v VoidProducerMock) PublishDeviceDelete(device models.Device) error {
-	return nil
-}
-
-func (v VoidProducerMock) PublishDeviceType(device models.DeviceType) (err error) {
-	return nil
-}
-
-func (v VoidProducerMock) PublishDeviceTypeDelete(id string) error {
-	return nil
-}
-
-func (v VoidProducerMock) PublishDeviceGroup(dg models.DeviceGroup) (err error) {
-	return nil
-}
-
-func (v VoidProducerMock) PublishDeviceGroupDelete(id string) error {
-	return nil
-}
-
-func (v VoidProducerMock) PublishProtocol(device models.Protocol) (err error) {
-	return nil
-}
-
-func (v VoidProducerMock) PublishProtocolDelete(id string) error {
-	return nil
-}
-
-func (v VoidProducerMock) PublishHub(hub models.Hub) (err error) {
-	return nil
-}
-
-func (v VoidProducerMock) PublishHubDelete(hub models.Hub) error {
-	return nil
-}
-
-func (v VoidProducerMock) PublishConcept(concept models.Concept) (err error) {
-	return nil
-}
-
-func (v VoidProducerMock) PublishConceptDelete(id string) error {
-	return nil
-}
-
-func (v VoidProducerMock) PublishCharacteristic(characteristic models.Characteristic) (err error) {
-	return nil
-}
-
-func (v VoidProducerMock) PublishCharacteristicDelete(id string) error {
-	return nil
-}
-
-func (v VoidProducerMock) PublishAspect(device models.Aspect) (err error) {
-	return nil
-}
-
-func (v VoidProducerMock) PublishAspectDelete(id string) error {
-	return nil
-}
-
-func (v VoidProducerMock) PublishAspectClass(aspectClass models.AspectClass) (err error) {
-	return nil
-}
-
-func (v VoidProducerMock) PublishAspectClassDelete(id string) error {
-	return nil
-}
-
-func (v VoidProducerMock) PublishFunction(device models.Function) (err error) {
-	return nil
-}
-
-func (v VoidProducerMock) PublishFunctionDelete(id string) error {
-	return nil
-}
-
-func (v VoidProducerMock) PublishDeviceClass(device models.DeviceClass) (err error) {
-	return nil
-}
-
-func (v VoidProducerMock) PublishDeviceClassDelete(id string) error {
-	return nil
-}
-
-func (v VoidProducerMock) PublishLocation(device models.Location) (err error) {
-	return nil
-}
-
-func (v VoidProducerMock) PublishLocationDelete(id string) error {
-	return nil
-}
-
-func (v VoidProducerMock) PublishGraph(graph models.Graph) (err error) {
-	return nil
-}
-
-func (v VoidProducerMock) PublishGraphDelete(id string) error {
-	return nil
-}
-
-func (v VoidProducerMock) PublishThing(thing models.Thing) (err error) {
-	return nil
-}
-
-func (v VoidProducerMock) PublishThingDelete(id string) error {
-	return nil
-}
-
-func (v VoidProducerMock) PublishDeviceRights(deviceId string, userId string, rights model.ResourceRights) (err error) {
-	panic("implement me")
-}
-
 func (v VoidProducerMock) SendDone(msg donewait.DoneMsg) error {
 	return nil
 }
 
-func (v VoidProducerMock) PublishAspectUpdate(aspect models.Aspect, owner string) error {
-	panic("implement me")
-}
-
-func (v VoidProducerMock) PublishAspectClassDeletes(ids []string) error {
+func (v VoidProducerMock) PublishDevice(element models.Device, audit *models.AuditInfo, previous *models.Device) (err error) {
 	return nil
 }
 
-func (v VoidProducerMock) PublishAspectDeletes(ids []string) error {
+func (v VoidProducerMock) PublishDeviceDelete(old models.Device, audit *models.AuditInfo) error {
 	return nil
 }
 
-func (v VoidProducerMock) PublishCharacteristicDeletes(ids []string) error {
+func (v VoidProducerMock) PublishDeviceDeletes(olds []models.Device, audit *models.AuditInfo) error {
 	return nil
 }
 
-func (v VoidProducerMock) PublishConceptDeletes(ids []string) error {
+func (v VoidProducerMock) PublishDeviceType(element models.DeviceType, audit *models.AuditInfo, previous *models.DeviceType) (err error) {
 	return nil
 }
 
-func (v VoidProducerMock) PublishDeviceClassDeletes(ids []string) error {
+func (v VoidProducerMock) PublishDeviceTypeDelete(old models.DeviceType, audit *models.AuditInfo) error {
 	return nil
 }
 
-func (v VoidProducerMock) PublishDeviceGroupDeletes(ids []string) error {
+func (v VoidProducerMock) PublishDeviceTypeDeletes(olds []models.DeviceType, audit *models.AuditInfo) error {
 	return nil
 }
 
-func (v VoidProducerMock) PublishDeviceTypeDeletes(ids []string) error {
+func (v VoidProducerMock) PublishDeviceGroup(element models.DeviceGroup, audit *models.AuditInfo, previous *models.DeviceGroup) (err error) {
 	return nil
 }
 
-func (v VoidProducerMock) PublishFunctionDeletes(ids []string) error {
+func (v VoidProducerMock) PublishDeviceGroupDelete(old models.DeviceGroup, audit *models.AuditInfo) error {
 	return nil
 }
 
-func (v VoidProducerMock) PublishGraphDeletes(ids []string) error {
+func (v VoidProducerMock) PublishDeviceGroupDeletes(olds []models.DeviceGroup, audit *models.AuditInfo) error {
 	return nil
 }
 
-func (v VoidProducerMock) PublishLocationDeletes(ids []string) error {
+func (v VoidProducerMock) PublishProtocol(element models.Protocol, audit *models.AuditInfo, previous *models.Protocol) (err error) {
 	return nil
 }
 
-func (v VoidProducerMock) PublishProtocolDeletes(ids []string) error {
+func (v VoidProducerMock) PublishProtocolDelete(old models.Protocol, audit *models.AuditInfo) error {
 	return nil
 }
 
-func (v VoidProducerMock) PublishThingDeletes(ids []string) error {
+func (v VoidProducerMock) PublishProtocolDeletes(olds []models.Protocol, audit *models.AuditInfo) error {
 	return nil
 }
 
-func (v VoidProducerMock) PublishDeviceDeletes(devices []models.Device) error {
+func (v VoidProducerMock) PublishHub(element models.Hub, audit *models.AuditInfo, previous *models.Hub) (err error) {
 	return nil
 }
 
-func (v VoidProducerMock) PublishHubDeletes(hubs []models.Hub) error {
+func (v VoidProducerMock) PublishHubDelete(old models.Hub, audit *models.AuditInfo) error {
+	return nil
+}
+
+func (v VoidProducerMock) PublishHubDeletes(olds []models.Hub, audit *models.AuditInfo) error {
+	return nil
+}
+
+func (v VoidProducerMock) PublishConcept(element models.Concept, audit *models.AuditInfo, previous *models.Concept) (err error) {
+	return nil
+}
+
+func (v VoidProducerMock) PublishConceptDelete(old models.Concept, audit *models.AuditInfo) error {
+	return nil
+}
+
+func (v VoidProducerMock) PublishConceptDeletes(olds []models.Concept, audit *models.AuditInfo) error {
+	return nil
+}
+
+func (v VoidProducerMock) PublishCharacteristic(element models.Characteristic, audit *models.AuditInfo, previous *models.Characteristic) (err error) {
+	return nil
+}
+
+func (v VoidProducerMock) PublishCharacteristicDelete(old models.Characteristic, audit *models.AuditInfo) error {
+	return nil
+}
+
+func (v VoidProducerMock) PublishCharacteristicDeletes(olds []models.Characteristic, audit *models.AuditInfo) error {
+	return nil
+}
+
+func (v VoidProducerMock) PublishAspect(element models.Aspect, audit *models.AuditInfo, previous *models.Aspect) (err error) {
+	return nil
+}
+
+func (v VoidProducerMock) PublishAspectDelete(old models.Aspect, audit *models.AuditInfo) error {
+	return nil
+}
+
+func (v VoidProducerMock) PublishAspectDeletes(olds []models.Aspect, audit *models.AuditInfo) error {
+	return nil
+}
+
+func (v VoidProducerMock) PublishAspectClass(element models.AspectClass, audit *models.AuditInfo, previous *models.AspectClass) (err error) {
+	return nil
+}
+
+func (v VoidProducerMock) PublishAspectClassDelete(old models.AspectClass, audit *models.AuditInfo) error {
+	return nil
+}
+
+func (v VoidProducerMock) PublishAspectClassDeletes(olds []models.AspectClass, audit *models.AuditInfo) error {
+	return nil
+}
+
+func (v VoidProducerMock) PublishFunction(element models.Function, audit *models.AuditInfo, previous *models.Function) (err error) {
+	return nil
+}
+
+func (v VoidProducerMock) PublishFunctionDelete(old models.Function, audit *models.AuditInfo) error {
+	return nil
+}
+
+func (v VoidProducerMock) PublishFunctionDeletes(olds []models.Function, audit *models.AuditInfo) error {
+	return nil
+}
+
+func (v VoidProducerMock) PublishDeviceClass(element models.DeviceClass, audit *models.AuditInfo, previous *models.DeviceClass) (err error) {
+	return nil
+}
+
+func (v VoidProducerMock) PublishDeviceClassDelete(old models.DeviceClass, audit *models.AuditInfo) error {
+	return nil
+}
+
+func (v VoidProducerMock) PublishDeviceClassDeletes(olds []models.DeviceClass, audit *models.AuditInfo) error {
+	return nil
+}
+
+func (v VoidProducerMock) PublishLocation(element models.Location, audit *models.AuditInfo, previous *models.Location) (err error) {
+	return nil
+}
+
+func (v VoidProducerMock) PublishLocationDelete(old models.Location, audit *models.AuditInfo) error {
+	return nil
+}
+
+func (v VoidProducerMock) PublishLocationDeletes(olds []models.Location, audit *models.AuditInfo) error {
+	return nil
+}
+
+func (v VoidProducerMock) PublishGraph(element models.Graph, audit *models.AuditInfo, previous *models.Graph) (err error) {
+	return nil
+}
+
+func (v VoidProducerMock) PublishGraphDelete(old models.Graph, audit *models.AuditInfo) error {
+	return nil
+}
+
+func (v VoidProducerMock) PublishGraphDeletes(olds []models.Graph, audit *models.AuditInfo) error {
+	return nil
+}
+
+func (v VoidProducerMock) PublishThing(element models.Thing, audit *models.AuditInfo, previous *models.Thing) (err error) {
+	return nil
+}
+
+func (v VoidProducerMock) PublishThingDelete(old models.Thing, audit *models.AuditInfo) error {
+	return nil
+}
+
+func (v VoidProducerMock) PublishThingDeletes(olds []models.Thing, audit *models.AuditInfo) error {
 	return nil
 }

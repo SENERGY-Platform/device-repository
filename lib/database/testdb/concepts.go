@@ -25,22 +25,22 @@ import (
 	"time"
 )
 
-func (db *DB) SetConcept(ctx context.Context, concept models.Concept, syncHandler func(models.Concept) error) error {
-	return set(concept.Id, db.concepts, concept, syncHandler)
+func (db *DB) SetConcept(ctx context.Context, concept models.Concept, syncHandler func(models.Concept, model.SyncAudit[models.Concept]) error) error {
+	return set(ctx, concept.Id, db.concepts, concept, syncHandler)
 }
 
-func (db *DB) RemoveConcept(ctx context.Context, id string, syncDeleteHandler func(models.Concept) error) error {
-	return del(id, db.concepts, syncDeleteHandler)
+func (db *DB) RemoveConcept(ctx context.Context, id string, syncDeleteHandler func(models.Concept, model.SyncAudit[models.Concept]) error) error {
+	return del(ctx, id, db.concepts, syncDeleteHandler)
 }
 
-func (db *DB) RetryConceptSync(lockduration time.Duration, syncDeleteHandler func(models.Concept) error, syncHandler func(models.Concept) error) error {
+func (db *DB) RetryConceptSync(lockduration time.Duration, syncDeleteHandler func(models.Concept, model.SyncAudit[models.Concept]) error, syncHandler func(models.Concept, model.SyncAudit[models.Concept]) error) error {
 	return nil
 }
 
-func (db *DB) GetConceptWithCharacteristics(_ context.Context, id string) (result models.ConceptWithCharacteristics, exists bool, err error) {
+func (db *DB) GetConceptWithCharacteristics(ctx context.Context, id string) (result models.ConceptWithCharacteristics, exists bool, err error) {
 	panic("not implemented")
 }
-func (db *DB) GetConceptWithoutCharacteristics(_ context.Context, id string) (result models.Concept, exists bool, err error) {
+func (db *DB) GetConceptWithoutCharacteristics(ctx context.Context, id string) (result models.Concept, exists bool, err error) {
 	return get(id, db.concepts)
 }
 func (db *DB) ConceptIsUsed(ctx context.Context, id string) (result bool, where []string, err error) {
@@ -66,6 +66,6 @@ func (db *DB) ListConcepts(ctx context.Context, options model.ConceptListOptions
 	return result[offset:min(len(result), int(offset+limit))], int64(len(result)), nil
 }
 
-func (db *DB) RemoveConcepts(_ context.Context, ids []string, syncDeleteHandler func([]models.Concept) error) error {
-	return delMany(ids, db.concepts, syncDeleteHandler)
+func (db *DB) RemoveConcepts(ctx context.Context, ids []string, syncDeleteHandler func([]models.Concept, *models.AuditInfo) error) error {
+	return delMany(ctx, ids, db.concepts, syncDeleteHandler)
 }

@@ -26,14 +26,12 @@ import (
 	"github.com/SENERGY-Platform/models/go/models"
 )
 
-func (db *DB) SetThing(ctx context.Context, thing models.Thing, syncHandler func(models.Thing) error) error {
+func (db *DB) SetThing(ctx context.Context, thing models.Thing, syncHandler func(models.Thing, model.SyncAudit[models.Thing]) error) error {
 	db.thingRevisions[thing.Id]++
-	return set(thing.Id, db.things, thing, func(thing models.Thing) error {
-		return syncHandler(thing)
-	})
+	return set(ctx, thing.Id, db.things, thing, syncHandler)
 }
 
-func (db *DB) SetThingIfRevision(ctx context.Context, thing models.Thing, revision int64, syncHandler func(models.Thing) error) (swapped bool, err error) {
+func (db *DB) SetThingIfRevision(ctx context.Context, thing models.Thing, revision int64, syncHandler func(models.Thing, model.SyncAudit[models.Thing]) error) (swapped bool, err error) {
 	if db.thingRevisions[thing.Id] != revision {
 		return false, nil
 	}
@@ -45,8 +43,8 @@ func (db *DB) GetThingWithRevision(ctx context.Context, id string) (thing models
 	return thing, db.thingRevisions[id], exists, err
 }
 
-func (db *DB) RemoveThing(ctx context.Context, id string, syncDeleteHandler func(models.Thing) error) error {
-	return del(id, db.things, syncDeleteHandler)
+func (db *DB) RemoveThing(ctx context.Context, id string, syncDeleteHandler func(models.Thing, model.SyncAudit[models.Thing]) error) error {
+	return del(ctx, id, db.things, syncDeleteHandler)
 }
 
 func (db *DB) GetThing(ctx context.Context, id string) (thing models.Thing, exists bool, err error) {
@@ -70,7 +68,7 @@ func (db *DB) ListThings(ctx context.Context, listOptions model.ThingListOptions
 	return result, int64(len(result)), nil
 }
 
-func (db *DB) RetryThingSync(lockduration time.Duration, syncDeleteHandler func(models.Thing) error, syncHandler func(models.Thing) error) error {
+func (db *DB) RetryThingSync(lockduration time.Duration, syncDeleteHandler func(models.Thing, model.SyncAudit[models.Thing]) error, syncHandler func(models.Thing, model.SyncAudit[models.Thing]) error) error {
 	return nil
 }
 
@@ -78,6 +76,6 @@ func (db *DB) DesyncUnknownThings(ctx context.Context, knownThings []string) (er
 	return nil
 }
 
-func (db *DB) RemoveThings(_ context.Context, ids []string, syncDeleteHandler func([]models.Thing) error) error {
-	return delMany(ids, db.things, syncDeleteHandler)
+func (db *DB) RemoveThings(ctx context.Context, ids []string, syncDeleteHandler func([]models.Thing, *models.AuditInfo) error) error {
+	return delMany(ctx, ids, db.things, syncDeleteHandler)
 }

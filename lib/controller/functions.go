@@ -28,6 +28,7 @@ import (
 )
 
 func (this *Controller) SetFunction(ctx context.Context, token string, function models.Function) (result models.Function, err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	jwtToken, err := jwt.Parse(token)
 	if err != nil {
 		return result, err, http.StatusInternalServerError
@@ -54,6 +55,7 @@ func (this *Controller) SetFunction(ctx context.Context, token string, function 
 }
 
 func (this *Controller) DeleteFunction(ctx context.Context, token string, id string) (error, int) {
+	ctx = this.withAudit(ctx, token)
 	jwtToken, err := jwt.Parse(token)
 	if err != nil {
 		return err, http.StatusInternalServerError
@@ -72,22 +74,22 @@ func (this *Controller) DeleteFunction(ctx context.Context, token string, id str
 	return nil, http.StatusOK
 }
 
-func (this *Controller) setFunctionSyncHandler(ctx context.Context, f models.Function) (err error) {
-	return this.publisher.PublishFunction(f)
+func (this *Controller) setFunctionSyncHandler(ctx context.Context, f models.Function, syncAudit model.SyncAudit[models.Function]) (err error) {
+	return this.publisher.PublishFunction(f, this.auditOrSystem(syncAudit.Audit), syncAudit.Previous)
 }
 
 func (this *Controller) setFunction(ctx context.Context, function models.Function) error {
 	ctx, _ = getTimeoutContext(ctx)
-	return this.db.SetFunction(ctx, function, withContext(ctx, this.setFunctionSyncHandler))
+	return this.db.SetFunction(ctx, function, withContext2(ctx, this.setFunctionSyncHandler))
 }
 
-func (this *Controller) deleteFunctionSyncHandler(ctx context.Context, f models.Function) (err error) {
-	return this.publisher.PublishFunctionDelete(f.Id)
+func (this *Controller) deleteFunctionSyncHandler(ctx context.Context, f models.Function, syncAudit model.SyncAudit[models.Function]) (err error) {
+	return this.publisher.PublishFunctionDelete(f, this.auditOrSystem(syncAudit.Audit))
 }
 
 func (this *Controller) deleteFunction(ctx context.Context, id string) error {
 	ctx, _ = getTimeoutContext(ctx)
-	return this.db.RemoveFunction(ctx, id, withContext(ctx, this.deleteFunctionSyncHandler))
+	return this.db.RemoveFunction(ctx, id, withContext2(ctx, this.deleteFunctionSyncHandler))
 }
 
 func (this *Controller) ListFunctions(ctx context.Context, options model.FunctionListOptions) (result []models.Function, total int64, err error, errCode int) {
@@ -193,6 +195,7 @@ func (this *Controller) ValidateFunctionDelete(ctx context.Context, id string) (
 
 // DeleteFunctions is the batch variant of DeleteFunction: all ids are checked before the first one is deleted.
 func (this *Controller) DeleteFunctions(ctx context.Context, token string, ids []string) (err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	ids = removeDuplicates(ids)
 	if len(ids) == 0 {
 		return nil, http.StatusOK
@@ -207,17 +210,17 @@ func (this *Controller) DeleteFunctions(ctx context.Context, token string, ids [
 	}
 	ctx, cancel := getBatchTimeoutContext(ctx)
 	defer cancel()
-	err = this.db.RemoveFunctions(ctx, ids, withContext(ctx, this.deleteFunctionsSyncHandler))
+	err = this.db.RemoveFunctions(ctx, ids, withContext2(ctx, this.deleteFunctionsSyncHandler))
 	if err != nil {
 		return err, http.StatusInternalServerError
 	}
 	return nil, http.StatusOK
 }
 
-func (this *Controller) deleteFunctionsSyncHandler(ctx context.Context, elements []models.Function) error {
+func (this *Controller) deleteFunctionsSyncHandler(ctx context.Context, elements []models.Function, audit *models.AuditInfo) error {
 	ids := make([]string, 0, len(elements))
 	for _, element := range elements {
 		ids = append(ids, element.Id)
 	}
-	return this.publisher.PublishFunctionDeletes(ids)
+	return this.publisher.PublishFunctionDeletes(elements, this.auditOrSystem(audit))
 }

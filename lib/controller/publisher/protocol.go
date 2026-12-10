@@ -31,17 +31,21 @@ type ProtocolCommand struct {
 	Id       string          `json:"id"`
 	Protocol models.Protocol `json:"protocol"`
 
+	// Audit says who triggered the change and when. Previous is the state before the change, it is empty for new resources.
+	Audit    *models.AuditInfo `json:"audit,omitempty"`
+	Previous *models.Protocol  `json:"previous,omitempty"`
+
 	//field has been removed but can still exist as value in kafka
 	//StrictWaitBeforeDone bool          `json:"strict_wait_before_done"`
 }
 
-func (this *Publisher) PublishProtocol(protocol models.Protocol) (err error) {
-	cmd := ProtocolCommand{Command: "PUT", Id: protocol.Id, Protocol: protocol}
+func (this *Publisher) PublishProtocol(protocol models.Protocol, audit *models.AuditInfo, previous *models.Protocol) (err error) {
+	cmd := ProtocolCommand{Command: "PUT", Id: protocol.Id, Protocol: protocol, Audit: audit, Previous: previous}
 	return this.PublishProtocolCommand(cmd)
 }
 
-func (this *Publisher) PublishProtocolDelete(id string) error {
-	cmd := ProtocolCommand{Command: "DELETE", Id: id}
+func (this *Publisher) PublishProtocolDelete(old models.Protocol, audit *models.AuditInfo) error {
+	cmd := ProtocolCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old}
 	return this.PublishProtocolCommand(cmd)
 }
 
@@ -67,10 +71,10 @@ func (this *Publisher) PublishProtocolCommand(cmd ProtocolCommand) error {
 }
 
 // PublishProtocolDeletes publishes the same messages as PublishProtocolDelete would for each element, but with a single write.
-func (this *Publisher) PublishProtocolDeletes(ids []string) error {
-	cmds := make([]ProtocolCommand, 0, len(ids))
-	for _, id := range ids {
-		cmds = append(cmds, ProtocolCommand{Command: "DELETE", Id: id})
+func (this *Publisher) PublishProtocolDeletes(olds []models.Protocol, audit *models.AuditInfo) error {
+	cmds := make([]ProtocolCommand, 0, len(olds))
+	for _, old := range olds {
+		cmds = append(cmds, ProtocolCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old})
 	}
 	return writeCommands(this.config.GetLogger(), this.protocols, "protocol", cmds, func(cmd ProtocolCommand) string { return cmd.Id })
 }

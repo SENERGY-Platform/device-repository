@@ -19,6 +19,7 @@ package mongo
 import (
 	"context"
 	"errors"
+	"github.com/SENERGY-Platform/device-repository/v3/lib/model"
 	"slices"
 	"sync"
 	"testing"
@@ -50,7 +51,7 @@ func TestRemoveMany(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	noSync := func(models.Thing) error { return nil }
+	noSync := func(models.Thing, model.SyncAudit[models.Thing]) error { return nil }
 	timeout := func() context.Context {
 		c, cancelTimeout := context.WithTimeout(ctx, 5*time.Second)
 		t.Cleanup(cancelTimeout)
@@ -102,7 +103,7 @@ func TestRemoveMany(t *testing.T) {
 
 		calls := 0
 		var received []string
-		err := m.RemoveThings(timeout(), []string{"t1", "unknown", "t2", "t3", "t1"}, func(things []models.Thing) error {
+		err := m.RemoveThings(timeout(), []string{"t1", "unknown", "t2", "t3", "t1"}, func(things []models.Thing, _ *models.AuditInfo) error {
 			calls++
 			for _, thing := range things {
 				received = append(received, thing.Id)
@@ -139,14 +140,14 @@ func TestRemoveMany(t *testing.T) {
 	})
 
 	t.Run("only unknown ids do not call the handler", func(t *testing.T) {
-		err := m.RemoveThings(timeout(), []string{"unknown1", "unknown2"}, func([]models.Thing) error {
+		err := m.RemoveThings(timeout(), []string{"unknown1", "unknown2"}, func([]models.Thing, *models.AuditInfo) error {
 			t.Error("handler must not be called")
 			return nil
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		err = m.RemoveThings(timeout(), []string{}, func([]models.Thing) error {
+		err = m.RemoveThings(timeout(), []string{}, func([]models.Thing, *models.AuditInfo) error {
 			t.Error("handler must not be called")
 			return nil
 		})
@@ -159,7 +160,7 @@ func TestRemoveMany(t *testing.T) {
 		set(t, "f1", "u1")
 		set(t, "f2", "u1")
 		set(t, "f3", "u1")
-		err := m.RemoveThings(timeout(), []string{"f1", "f2"}, func([]models.Thing) error {
+		err := m.RemoveThings(timeout(), []string{"f1", "f2"}, func([]models.Thing, *models.AuditInfo) error {
 			return errors.New("handler failed")
 		})
 		if err != nil {
@@ -175,7 +176,7 @@ func TestRemoveMany(t *testing.T) {
 		}
 
 		t.Run("marked documents are ignored by another batch", func(t *testing.T) {
-			err := m.RemoveThings(timeout(), []string{"f1", "f3"}, func(things []models.Thing) error {
+			err := m.RemoveThings(timeout(), []string{"f1", "f3"}, func(things []models.Thing, _ *models.AuditInfo) error {
 				if len(things) != 1 || things[0].Id != "f3" {
 					t.Errorf("unexpected handler input %#v", things)
 				}
@@ -198,7 +199,7 @@ func TestRemoveMany(t *testing.T) {
 			//see docs/running-the-container-tests.md
 			var retried []string
 			docker.WaitFor(t, 10*time.Second, func() error {
-				err := m.RetryThingSync(time.Second, func(thing models.Thing) error {
+				err := m.RetryThingSync(time.Second, func(thing models.Thing, _ model.SyncAudit[models.Thing]) error {
 					retried = append(retried, thing.Id)
 					return nil
 				}, noSync)

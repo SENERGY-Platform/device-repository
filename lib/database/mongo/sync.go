@@ -23,6 +23,9 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/SENERGY-Platform/device-repository/v3/lib/model"
+	"github.com/SENERGY-Platform/models/go/models"
+	"github.com/google/uuid"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -32,11 +35,119 @@ type SyncInfo struct {
 	SyncTodo          bool  `bson:"sync_todo"`
 	SyncDelete        bool  `bson:"sync_delete"`
 	SyncUnixTimestamp int64 `bson:"sync_unix_timestamp"`
+
+	// SyncToken identifies one write. setSynced only marks the write as synced whose token it got, so that the
+	// sync of a write cannot mark a later write of the same second as synced. Removed by setSynced.
+	SyncToken string `bson:"sync_token,omitempty"`
+
+	// SyncAudit holds audit and previous state of the unsynced change, so that the retry loop publishes them
+	// unchanged. It is removed by setSynced.
+	SyncAudit *SyncAuditDoc `bson:"sync_audit,omitempty"`
+}
+
+// SyncAuditDoc is the stored form of model.SyncAudit. Previous is the replaced document (without sync_audit);
+// it is missing for new documents and for deletes, where the deleted document itself is the previous state.
+type SyncAuditDoc struct {
+	Audit    *models.AuditInfo `bson:"audit,omitempty"`
+	Previous bson.Raw          `bson:"previous,omitempty"`
 }
 
 const SyncTodoBson = "sync_todo"
 const SyncDeleteBson = "sync_delete"
 const SyncUnixTimestampBson = "sync_unix_timestamp"
+const SyncAuditBson = "sync_audit"
+const SyncTokenBson = "sync_token"
+
+// syncAuditOfSet converts the stored block of an unsynced write for the sync handler.
+// A previous state that cannot be decoded is logged and left out.
+func syncAuditOfSet[T any](doc *SyncAuditDoc) model.SyncAudit[T] {
+	result := model.SyncAudit[T]{}
+	if doc == nil {
+		return result
+	}
+	result.Audit = doc.Audit
+	if len(doc.Previous) > 0 {
+		previous := new(T)
+		err := bson.Unmarshal(doc.Previous, previous)
+		if err != nil {
+			slog.Warn("unable to decode previous state of sync audit", "error", err)
+		} else {
+			result.Previous = previous
+		}
+	}
+	return result
+}
+
+// syncAuditOfDelete converts the stored block of an unsynced delete; the deleted element is the previous state.
+func syncAuditOfDelete[T any](doc *SyncAuditDoc, deleted T) model.SyncAudit[T] {
+	result := model.SyncAudit[T]{Previous: &deleted}
+	if doc != nil {
+		result.Audit = doc.Audit
+	}
+	return result
+}
+
+// syncAuditOfWrite is the block of a handler call that follows a write: audit from ctx, previous state decoded from
+// the replaced document (nil if there was none).
+func syncAuditOfWrite[T any](audit *models.AuditInfo, before bson.Raw) model.SyncAudit[T] {
+	return syncAuditOfSet[T](&SyncAuditDoc{Audit: audit, Previous: before})
+}
+
+// replaceWithAudit replaces the document selected by filter with replacement, like ReplaceOne,
+// and stores in the same atomic update the audit information of ctx and the replaced document as sync_audit.
+// It returns the replaced document; found is false if there was none: the filter matched nothing and, with upsert,
+// a new document has been written. Without upsert, written reports whether a document was replaced.
+//
+// An existing document is recognised by the field sync_unix_timestamp, which every document written by the
+// repository has; the upserted document before the update consists only of the equality fields of the filter.
+// A document that is marked as deleted and waits for its cleanup does not count as previous state.
+func replaceWithAudit(ctx context.Context, collection *mongo.Collection, filter bson.M, replacement interface{}, upsert bool) (before bson.Raw, written bool, token string, err error) {
+	replacementDoc, err := bson.Marshal(replacement)
+	if err != nil {
+		return nil, false, "", err
+	}
+	token = uuid.NewString()
+	previous := bson.M{"$cond": bson.A{
+		bson.M{"$or": bson.A{
+			bson.M{"$eq": bson.A{bson.M{"$type": "$" + SyncUnixTimestampBson}, "missing"}},
+			bson.M{"$eq": bson.A{"$" + SyncDeleteBson, true}},
+		}},
+		"$$REMOVE",
+		bson.M{"$arrayToObject": bson.M{"$filter": bson.M{
+			"input": bson.M{"$objectToArray": "$$ROOT"},
+			"cond":  bson.M{"$not": bson.A{bson.M{"$in": bson.A{"$$this.k", bson.A{"_id", SyncAuditBson}}}}},
+		}}},
+	}}
+	auditBlock := bson.M{"previous": previous}
+	//the token belongs to the write, not to the sync_audit block: it is set also if there is no audit
+	if audit := model.AuditInfoFromContext(ctx); audit != nil {
+		auditBlock["audit"] = bson.M{"$literal": audit}
+	}
+	pipeline := mongo.Pipeline{{{Key: "$replaceWith", Value: bson.M{"$mergeObjects": bson.A{
+		bson.M{"$literal": bson.Raw(replacementDoc)},
+		bson.M{SyncAuditBson: auditBlock, SyncTokenBson: token},
+	}}}}}
+	result := collection.FindOneAndUpdate(ctx, filter, pipeline, options.FindOneAndUpdate().SetUpsert(upsert).SetReturnDocument(options.Before))
+	err = result.Err()
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, upsert, token, nil
+	}
+	if err != nil {
+		return nil, false, "", err
+	}
+	before, err = result.Raw()
+	if err != nil {
+		return nil, false, "", err
+	}
+	//same rule as in the stored copy of the pipeline above
+	if _, err := before.LookupErr(SyncUnixTimestampBson); err != nil {
+		return nil, true, token, nil
+	}
+	if deleted, ok := before.Lookup(SyncDeleteBson).BooleanOK(); ok && deleted {
+		return nil, true, token, nil
+	}
+	return before, true, token, nil
+}
 
 var NotDeletedFilterKey = "$or"
 var NotDeletedFilterValue = []interface{}{
@@ -44,29 +155,52 @@ var NotDeletedFilterValue = []interface{}{
 	bson.M{SyncDeleteBson: false},
 }
 
-func (this *Mongo) setSynced(ctx context.Context, collection *mongo.Collection, idField string, idValue string, unixTimestampWhereElementIsUnsynced int64) error {
+// setSynced marks the write with the given token as synced. A later write has another token and stays unsynced,
+// also if it happened in the same second. Documents without token (written before it existed) match an empty token.
+func (this *Mongo) setSynced(ctx context.Context, collection *mongo.Collection, idField string, idValue string, unixTimestampWhereElementIsUnsynced int64, token string) error {
+	var tokenFilter interface{} = nil //matches a missing token
+	if token != "" {
+		tokenFilter = token
+	}
 	_, err := collection.UpdateOne(ctx, bson.M{
 		idField:               idValue,
 		SyncUnixTimestampBson: unixTimestampWhereElementIsUnsynced,
+		SyncTokenBson:         tokenFilter,
 	}, bson.M{
 		"$set": bson.M{
 			SyncTodoBson:          false,
 			SyncUnixTimestampBson: time.Now().Unix(),
 		},
+		"$unset": bson.M{SyncAuditBson: "", SyncTokenBson: ""},
 	})
 	return err
 }
 
-func (this *Mongo) setDeleted(ctx context.Context, collection *mongo.Collection, idField string, idValue string) error {
-	_, err := collection.UpdateOne(ctx, bson.M{
-		idField: idValue,
-	}, bson.M{
+// markDeletedUpdate is the update that marks documents as deleted and replaces the audit block of an earlier,
+// unsynced write by the audit information of ctx.
+func markDeletedUpdate(ctx context.Context) bson.M {
+	update := bson.M{
 		"$set": bson.M{
 			SyncTodoBson:          true,
 			SyncDeleteBson:        true,
 			SyncUnixTimestampBson: time.Now().Unix(),
 		},
-	})
+	}
+	//the token of an earlier write goes: its late setSynced must not touch the document that is now marked as deleted
+	unset := bson.M{SyncTokenBson: ""}
+	if audit := model.AuditInfoFromContext(ctx); audit != nil {
+		update["$set"].(bson.M)[SyncAuditBson] = SyncAuditDoc{Audit: audit}
+	} else {
+		unset[SyncAuditBson] = ""
+	}
+	update["$unset"] = unset
+	return update
+}
+
+func (this *Mongo) setDeleted(ctx context.Context, collection *mongo.Collection, idField string, idValue string) error {
+	_, err := collection.UpdateOne(ctx, bson.M{
+		idField: idValue,
+	}, markDeletedUpdate(ctx))
 	return err
 }
 
@@ -80,7 +214,7 @@ func (this *Mongo) setDeleted(ctx context.Context, collection *mongo.Collection,
 // before the sync handler is called, which matches the single variants of the resources that need it. afterMark may be nil.
 // An error wrapping ErrLastUpdateTimestamp is returned to the caller, any other error is logged and not returned.
 // Unknown ids and elements that are already marked as deleted are ignored.
-func removeMany[T any](ctx context.Context, logger *slog.Logger, name string, collection *mongo.Collection, idField string, ids []string, afterMark func(elements []T, ids []string) error, syncDeleteHandler func([]T) error) error {
+func removeMany[T any](ctx context.Context, logger *slog.Logger, name string, collection *mongo.Collection, idField string, ids []string, afterMark func(elements []T, ids []string) error, syncDeleteHandler func([]T, *models.AuditInfo) error) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -112,13 +246,7 @@ func removeMany[T any](ctx context.Context, logger *slog.Logger, name string, co
 		foundIds = append(foundIds, id)
 	}
 
-	_, err = collection.UpdateMany(ctx, bson.M{idField: bson.M{"$in": foundIds}}, bson.M{
-		"$set": bson.M{
-			SyncTodoBson:          true,
-			SyncDeleteBson:        true,
-			SyncUnixTimestampBson: time.Now().Unix(),
-		},
-	})
+	_, err = collection.UpdateMany(ctx, bson.M{idField: bson.M{"$in": foundIds}}, markDeletedUpdate(ctx))
 	if err != nil {
 		return err
 	}
@@ -134,7 +262,7 @@ func removeMany[T any](ctx context.Context, logger *slog.Logger, name string, co
 		}
 	}
 
-	err = syncDeleteHandler(elements)
+	err = syncDeleteHandler(elements, model.AuditInfoFromContext(ctx))
 	if err != nil {
 		logger.Warn(fmt.Sprintf("error in %v::syncDeleteHandler %v, will be retried later\n", name, err))
 		return nil
@@ -235,4 +363,9 @@ func fetchSyncJob[OutputType any](collection *mongo.Collection, now time.Time, c
 	}
 	err = result.Decode(&job)
 	return job, err
+}
+
+// syncAuditOfRemove is the block of a handler call that follows a delete: audit from ctx, the deleted element as previous state.
+func syncAuditOfRemove[T any](ctx context.Context, deleted T) model.SyncAudit[T] {
+	return model.SyncAudit[T]{Audit: model.AuditInfoFromContext(ctx), Previous: &deleted}
 }

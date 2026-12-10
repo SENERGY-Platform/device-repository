@@ -26,15 +26,15 @@ import (
 	"github.com/SENERGY-Platform/models/go/models"
 )
 
-func (db *DB) SetAspectClass(ctx context.Context, aspectClass models.AspectClass, syncHandler func(models.AspectClass) error) error {
-	return set(aspectClass.Id, db.aspectClasses, aspectClass, syncHandler)
+func (db *DB) SetAspectClass(ctx context.Context, aspectClass models.AspectClass, syncHandler func(models.AspectClass, model.SyncAudit[models.AspectClass]) error) error {
+	return set(ctx, aspectClass.Id, db.aspectClasses, aspectClass, syncHandler)
 }
 
-func (db *DB) RemoveAspectClass(ctx context.Context, id string, syncDeleteHandler func(models.AspectClass) error) error {
-	return del(id, db.aspectClasses, syncDeleteHandler)
+func (db *DB) RemoveAspectClass(ctx context.Context, id string, syncDeleteHandler func(models.AspectClass, model.SyncAudit[models.AspectClass]) error) error {
+	return del(ctx, id, db.aspectClasses, syncDeleteHandler)
 }
 
-func (db *DB) RetryAspectClassSync(lockduration time.Duration, syncDeleteHandler func(models.AspectClass) error, syncHandler func(models.AspectClass) error) error {
+func (db *DB) RetryAspectClassSync(lockduration time.Duration, syncDeleteHandler func(models.AspectClass, model.SyncAudit[models.AspectClass]) error, syncHandler func(models.AspectClass, model.SyncAudit[models.AspectClass]) error) error {
 	return nil
 }
 
@@ -53,10 +53,10 @@ func (db *DB) ListAspectClasses(ctx context.Context, options model.AspectClassLi
 	return result[offset:min(len(result), int(offset+limit))], int64(len(result)), nil
 }
 
-func (db *DB) GetAspectClass(_ context.Context, id string) (result models.AspectClass, exists bool, err error) {
+func (db *DB) GetAspectClass(ctx context.Context, id string) (result models.AspectClass, exists bool, err error) {
 	return get(id, db.aspectClasses)
 }
 
-func (db *DB) RemoveAspectClasses(_ context.Context, ids []string, syncDeleteHandler func([]models.AspectClass) error) error {
-	return delMany(ids, db.aspectClasses, syncDeleteHandler)
+func (db *DB) RemoveAspectClasses(ctx context.Context, ids []string, syncDeleteHandler func([]models.AspectClass, *models.AuditInfo) error) error {
+	return delMany(ctx, ids, db.aspectClasses, syncDeleteHandler)
 }

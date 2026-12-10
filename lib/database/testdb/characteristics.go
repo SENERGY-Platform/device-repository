@@ -27,15 +27,15 @@ import (
 	"github.com/SENERGY-Platform/models/go/models"
 )
 
-func (db *DB) SetCharacteristic(ctx context.Context, characteristic models.Characteristic, syncHandler func(models.Characteristic) error) error {
-	return set(characteristic.Id, db.characteristics, characteristic, syncHandler)
+func (db *DB) SetCharacteristic(ctx context.Context, characteristic models.Characteristic, syncHandler func(models.Characteristic, model.SyncAudit[models.Characteristic]) error) error {
+	return set(ctx, characteristic.Id, db.characteristics, characteristic, syncHandler)
 }
 
-func (db *DB) RemoveCharacteristic(ctx context.Context, id string, syncDeleteHandler func(models.Characteristic) error) error {
-	return del(id, db.characteristics, syncDeleteHandler)
+func (db *DB) RemoveCharacteristic(ctx context.Context, id string, syncDeleteHandler func(models.Characteristic, model.SyncAudit[models.Characteristic]) error) error {
+	return del(ctx, id, db.characteristics, syncDeleteHandler)
 }
 
-func (db *DB) RetryCharacteristicSync(lockduration time.Duration, syncDeleteHandler func(models.Characteristic) error, syncHandler func(models.Characteristic) error) error {
+func (db *DB) RetryCharacteristicSync(lockduration time.Duration, syncDeleteHandler func(models.Characteristic, model.SyncAudit[models.Characteristic]) error, syncHandler func(models.Characteristic, model.SyncAudit[models.Characteristic]) error) error {
 	return nil
 }
 
@@ -54,7 +54,7 @@ func (db *DB) ListCharacteristics(ctx context.Context, options model.Characteris
 	return result[offset:min(len(result), int(offset+limit))], int64(len(result)), nil
 }
 
-func (db *DB) GetCharacteristic(_ context.Context, id string) (result models.Characteristic, exists bool, err error) {
+func (db *DB) GetCharacteristic(ctx context.Context, id string) (result models.Characteristic, exists bool, err error) {
 	return get(id, db.characteristics)
 }
 func (db *DB) ListAllCharacteristics(_ context.Context) ([]models.Characteristic, error) {
@@ -67,6 +67,6 @@ func (db *DB) CharacteristicIsUsedWithConceptInDeviceType(ctx context.Context, c
 	panic("implement me")
 }
 
-func (db *DB) RemoveCharacteristics(_ context.Context, ids []string, syncDeleteHandler func([]models.Characteristic) error) error {
-	return delMany(ids, db.characteristics, syncDeleteHandler)
+func (db *DB) RemoveCharacteristics(ctx context.Context, ids []string, syncDeleteHandler func([]models.Characteristic, *models.AuditInfo) error) error {
+	return delMany(ctx, ids, db.characteristics, syncDeleteHandler)
 }

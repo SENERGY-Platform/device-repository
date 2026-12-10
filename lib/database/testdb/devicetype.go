@@ -30,19 +30,19 @@ import (
 
 var STRICT = true
 
-func (db *DB) SetDeviceType(ctx context.Context, deviceType models.DeviceType, syncHandler func(models.DeviceType) error) error {
-	return set(deviceType.Id, db.deviceTypes, deviceType, syncHandler)
+func (db *DB) SetDeviceType(ctx context.Context, deviceType models.DeviceType, syncHandler func(models.DeviceType, model.SyncAudit[models.DeviceType]) error) error {
+	return set(ctx, deviceType.Id, db.deviceTypes, deviceType, syncHandler)
 }
 
-func (db *DB) RemoveDeviceType(ctx context.Context, id string, syncDeleteHandler func(models.DeviceType) error) error {
-	return del(id, db.deviceTypes, syncDeleteHandler)
+func (db *DB) RemoveDeviceType(ctx context.Context, id string, syncDeleteHandler func(models.DeviceType, model.SyncAudit[models.DeviceType]) error) error {
+	return del(ctx, id, db.deviceTypes, syncDeleteHandler)
 }
 
-func (db *DB) RetryDeviceTypeSync(lockduration time.Duration, syncDeleteHandler func(models.DeviceType) error, syncHandler func(models.DeviceType) error) error {
+func (db *DB) RetryDeviceTypeSync(lockduration time.Duration, syncDeleteHandler func(models.DeviceType, model.SyncAudit[models.DeviceType]) error, syncHandler func(models.DeviceType, model.SyncAudit[models.DeviceType]) error) error {
 	return nil
 }
 
-func (db *DB) GetDeviceType(_ context.Context, id string) (deviceType models.DeviceType, exists bool, err error) {
+func (db *DB) GetDeviceType(ctx context.Context, id string) (deviceType models.DeviceType, exists bool, err error) {
 	return get(id, db.deviceTypes)
 }
 
@@ -175,7 +175,7 @@ func checkAttrKeyFilter(list []models.Attribute, keys []string) bool {
 	return true
 }
 
-func (db *DB) GetDeviceTypesByServiceId(_ context.Context, serviceId string) (result []models.DeviceType, err error) {
+func (db *DB) GetDeviceTypesByServiceId(ctx context.Context, serviceId string) (result []models.DeviceType, err error) {
 	for i := range db.deviceTypes {
 		for j := range db.deviceTypes[i].Services {
 			if db.deviceTypes[i].Services[j].Id == serviceId {
@@ -187,6 +187,6 @@ func (db *DB) GetDeviceTypesByServiceId(_ context.Context, serviceId string) (re
 	return
 }
 
-func (db *DB) RemoveDeviceTypes(_ context.Context, ids []string, syncDeleteHandler func([]models.DeviceType) error) error {
-	return delMany(ids, db.deviceTypes, syncDeleteHandler)
+func (db *DB) RemoveDeviceTypes(ctx context.Context, ids []string, syncDeleteHandler func([]models.DeviceType, *models.AuditInfo) error) error {
+	return delMany(ctx, ids, db.deviceTypes, syncDeleteHandler)
 }

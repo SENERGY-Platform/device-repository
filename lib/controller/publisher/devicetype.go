@@ -31,17 +31,21 @@ type DeviceTypeCommand struct {
 	Id         string            `json:"id"`
 	DeviceType models.DeviceType `json:"device_type"`
 
+	// Audit says who triggered the change and when. Previous is the state before the change, it is empty for new resources.
+	Audit    *models.AuditInfo  `json:"audit,omitempty"`
+	Previous *models.DeviceType `json:"previous,omitempty"`
+
 	//field has been removed but can still exist as value in kafka
 	//StrictWaitBeforeDone bool          `json:"strict_wait_before_done"`
 }
 
-func (this *Publisher) PublishDeviceType(device models.DeviceType) (err error) {
-	cmd := DeviceTypeCommand{Command: "PUT", Id: device.Id, DeviceType: device}
+func (this *Publisher) PublishDeviceType(device models.DeviceType, audit *models.AuditInfo, previous *models.DeviceType) (err error) {
+	cmd := DeviceTypeCommand{Command: "PUT", Id: device.Id, DeviceType: device, Audit: audit, Previous: previous}
 	return this.PublishDeviceTypeCommand(cmd)
 }
 
-func (this *Publisher) PublishDeviceTypeDelete(id string) error {
-	cmd := DeviceTypeCommand{Command: "DELETE", Id: id}
+func (this *Publisher) PublishDeviceTypeDelete(old models.DeviceType, audit *models.AuditInfo) error {
+	cmd := DeviceTypeCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old}
 	return this.PublishDeviceTypeCommand(cmd)
 }
 
@@ -68,10 +72,10 @@ func (this *Publisher) PublishDeviceTypeCommand(cmd DeviceTypeCommand) error {
 }
 
 // PublishDeviceTypeDeletes publishes the same messages as PublishDeviceTypeDelete would for each element, but with a single write.
-func (this *Publisher) PublishDeviceTypeDeletes(ids []string) error {
-	cmds := make([]DeviceTypeCommand, 0, len(ids))
-	for _, id := range ids {
-		cmds = append(cmds, DeviceTypeCommand{Command: "DELETE", Id: id})
+func (this *Publisher) PublishDeviceTypeDeletes(olds []models.DeviceType, audit *models.AuditInfo) error {
+	cmds := make([]DeviceTypeCommand, 0, len(olds))
+	for _, old := range olds {
+		cmds = append(cmds, DeviceTypeCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old})
 	}
 	return writeCommands(this.config.GetLogger(), this.devicetypes, "device-type", cmds, func(cmd DeviceTypeCommand) string { return cmd.Id })
 }

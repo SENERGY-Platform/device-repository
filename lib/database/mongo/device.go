@@ -200,7 +200,7 @@ func connectionStateFilter(state models.ConnectionState) interface{} {
 	return state
 }
 
-func (this *Mongo) SetDevice(ctx context.Context, device model.DeviceWithConnectionState, syncHandler func(old model.DeviceWithConnectionState, new model.DeviceWithConnectionState) error) error {
+func (this *Mongo) SetDevice(ctx context.Context, device model.DeviceWithConnectionState, syncHandler func(old model.DeviceWithConnectionState, new model.DeviceWithConnectionState, audit model.SyncAudit[model.DeviceWithConnectionState]) error) error {
 	device.DisplayName = getDisplayName(device)
 	timestamp := time.Now().Unix()
 	collection := this.deviceCollection()
@@ -209,6 +209,8 @@ func (this *Mongo) SetDevice(ctx context.Context, device model.DeviceWithConnect
 	// its stored state is still the one written back, so a concurrent state change is never overwritten.
 	requestedState := device.ConnectionState
 	var oldDevice model.DeviceWithConnectionState
+	var before bson.Raw
+	var token string
 	written := false
 	for attempt := 0; attempt < connectionStateWriteAttempts && !written; attempt++ {
 		old, exists, err := this.GetDevice(ctx, device.Id)
@@ -216,20 +218,21 @@ func (this *Mongo) SetDevice(ctx context.Context, device model.DeviceWithConnect
 			return err
 		}
 		filter := bson.M{DeviceBson.Id: device.Id}
-		opt := options.Replace().SetUpsert(true)
+		upsert := true
 		if exists {
 			oldDevice = old
 			device.ConnectionState = old.ConnectionState
 			filter[NotDeletedFilterKey] = NotDeletedFilterValue
 			filter[DeviceBson.ConnectionState] = connectionStateFilter(old.ConnectionState)
 			// no upsert: a mismatch must lead to a retry, never to an insert
-			opt = options.Replace()
+			upsert = false
 		} else {
 			oldDevice = model.DeviceWithConnectionState{}
 			device.ConnectionState = requestedState
 		}
 		beforeConnectionStateReplace(device.Id)
-		result, err := collection.ReplaceOne(ctx, filter, DeviceWithSyncInfo{
+		var replaced bson.Raw
+		replaced, written, token, err = replaceWithAudit(ctx, collection, filter, DeviceWithSyncInfo{
 			DeviceWithConnectionState: device,
 			DeviceSortKeys:            getDeviceSortKeys(device),
 			SyncInfo: SyncInfo{
@@ -237,11 +240,13 @@ func (this *Mongo) SetDevice(ctx context.Context, device model.DeviceWithConnect
 				SyncDelete:        false,
 				SyncUnixTimestamp: timestamp,
 			},
-		}, opt)
+		}, upsert)
 		if err != nil {
 			return err
 		}
-		written = result.MatchedCount > 0 || result.UpsertedCount > 0
+		if written {
+			before = replaced
+		}
 	}
 	if !written {
 		return fmt.Errorf("unable to set device %v: connection_state changed concurrently in %v attempts", device.Id, connectionStateWriteAttempts)
@@ -250,12 +255,12 @@ func (this *Mongo) SetDevice(ctx context.Context, device model.DeviceWithConnect
 	if err != nil {
 		err = nil
 	}
-	err = syncHandler(oldDevice, device)
+	err = syncHandler(oldDevice, device, syncAuditOfWrite[model.DeviceWithConnectionState](model.AuditInfoFromContext(ctx), before))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetDevice::syncHandler %v, will be retried later\n", err))
 		return nil
 	}
-	err = this.setSynced(ctx, collection, DeviceBson.Id, device.Id, timestamp)
+	err = this.setSynced(ctx, collection, DeviceBson.Id, device.Id, timestamp, token)
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in SetDevice::setSynced %v, will be retried later\n", err))
 		return nil
@@ -263,7 +268,7 @@ func (this *Mongo) SetDevice(ctx context.Context, device model.DeviceWithConnect
 	return nil
 }
 
-func (this *Mongo) RemoveDevice(ctx context.Context, id string, syncDeleteHandler func(model.DeviceWithConnectionState) error) (err error) {
+func (this *Mongo) RemoveDevice(ctx context.Context, id string, syncDeleteHandler func(model.DeviceWithConnectionState, model.SyncAudit[model.DeviceWithConnectionState]) error) (err error) {
 	old, exists, err := this.GetDevice(ctx, id)
 	if err != nil {
 		return err
@@ -280,7 +285,7 @@ func (this *Mongo) RemoveDevice(ctx context.Context, id string, syncDeleteHandle
 	if err != nil {
 		err = nil
 	}
-	err = syncDeleteHandler(old)
+	err = syncDeleteHandler(old, syncAuditOfRemove(ctx, old))
 	if err != nil {
 		this.config.GetLogger().Warn(fmt.Sprintf("error in RemoveDevice::syncDeleteHandler %v, will be retried later\n", err))
 		return nil
@@ -293,7 +298,7 @@ func (this *Mongo) RemoveDevice(ctx context.Context, id string, syncDeleteHandle
 	return nil
 }
 
-func (this *Mongo) RetryDeviceSync(lockduration time.Duration, syncDeleteHandler func(model.DeviceWithConnectionState) error, syncHandler func(model.DeviceWithConnectionState) error) error {
+func (this *Mongo) RetryDeviceSync(lockduration time.Duration, syncDeleteHandler func(model.DeviceWithConnectionState, model.SyncAudit[model.DeviceWithConnectionState]) error, syncHandler func(model.DeviceWithConnectionState, model.SyncAudit[model.DeviceWithConnectionState]) error) error {
 	collection := this.deviceCollection()
 	jobs, err := FetchSyncJobs[DeviceWithSyncInfo](collection, lockduration, FetchSyncJobsDefaultBatchSize)
 	if err != nil {
@@ -301,7 +306,7 @@ func (this *Mongo) RetryDeviceSync(lockduration time.Duration, syncDeleteHandler
 	}
 	for _, job := range jobs {
 		if job.SyncDelete {
-			err = syncDeleteHandler(job.DeviceWithConnectionState)
+			err = syncDeleteHandler(job.DeviceWithConnectionState, syncAuditOfDelete(job.SyncAudit, job.DeviceWithConnectionState))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryDeviceSync::syncDeleteHandler %v, will be retried later\n", err))
 				continue
@@ -313,13 +318,13 @@ func (this *Mongo) RetryDeviceSync(lockduration time.Duration, syncDeleteHandler
 				continue
 			}
 		} else if job.SyncTodo {
-			err = syncHandler(job.DeviceWithConnectionState)
+			err = syncHandler(job.DeviceWithConnectionState, syncAuditOfSet[model.DeviceWithConnectionState](job.SyncAudit))
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryDeviceSync::syncHandler %v, will be retried later\n", err))
 				continue
 			}
 			ctx, _ := getTimeoutContext()
-			err = this.setSynced(ctx, collection, DeviceBson.Id, job.Id, job.SyncUnixTimestamp)
+			err = this.setSynced(ctx, collection, DeviceBson.Id, job.Id, job.SyncUnixTimestamp, job.SyncToken)
 			if err != nil {
 				this.config.GetLogger().Warn(fmt.Sprintf("error in RetryDeviceSync::setSynced %v, will be retried later\n", err))
 				continue
@@ -521,7 +526,7 @@ func (this *Mongo) DesyncUnknownDevices(ctx context.Context, knownDevices []stri
 }
 
 // RemoveDevices is the batch variant of the single remove method, see removeMany.
-func (this *Mongo) RemoveDevices(ctx context.Context, ids []string, syncDeleteHandler func([]model.DeviceWithConnectionState) error) error {
+func (this *Mongo) RemoveDevices(ctx context.Context, ids []string, syncDeleteHandler func([]model.DeviceWithConnectionState, *models.AuditInfo) error) error {
 	return removeMany(ctx, this.config.GetLogger(), "RemoveDevices", this.deviceCollection(), DeviceBson.Id, ids,
 		func(elements []model.DeviceWithConnectionState, _ []string) error {
 			owners := make([]string, 0, len(elements))

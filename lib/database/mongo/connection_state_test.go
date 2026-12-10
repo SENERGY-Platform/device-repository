@@ -70,7 +70,9 @@ func TestMongo_SetDevice_ConnectionState(t *testing.T) {
 	timeout, timeoutCancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer timeoutCancel()
 
-	noSync := func(model.DeviceWithConnectionState, model.DeviceWithConnectionState) error { return nil }
+	noSync := func(model.DeviceWithConnectionState, model.DeviceWithConnectionState, model.SyncAudit[model.DeviceWithConnectionState]) error {
+		return nil
+	}
 
 	countDevices := func(t *testing.T, id string) int64 {
 		t.Helper()
@@ -142,7 +144,7 @@ func TestMongo_SetDevice_ConnectionState(t *testing.T) {
 			}
 		})
 		var syncedOld, syncedNew model.DeviceWithConnectionState
-		err := m.SetDevice(timeout, model.DeviceWithConnectionState{Device: models.Device{Id: "race", Name: "after", OwnerId: "owner"}, ConnectionState: models.ConnectionStateOnline}, func(old model.DeviceWithConnectionState, new model.DeviceWithConnectionState) error {
+		err := m.SetDevice(timeout, model.DeviceWithConnectionState{Device: models.Device{Id: "race", Name: "after", OwnerId: "owner"}, ConnectionState: models.ConnectionStateOnline}, func(old model.DeviceWithConnectionState, new model.DeviceWithConnectionState, _ model.SyncAudit[model.DeviceWithConnectionState]) error {
 			syncedOld, syncedNew = old, new
 			return nil
 		})
@@ -227,7 +229,7 @@ func TestMongo_SetDevice_ConnectionState(t *testing.T) {
 			}
 		})
 		var syncedOld model.DeviceWithConnectionState
-		err := m.SetDevice(timeout, model.DeviceWithConnectionState{Device: models.Device{Id: "deleted", Name: "after", OwnerId: "owner"}, ConnectionState: models.ConnectionStateOffline}, func(old model.DeviceWithConnectionState, _ model.DeviceWithConnectionState) error {
+		err := m.SetDevice(timeout, model.DeviceWithConnectionState{Device: models.Device{Id: "deleted", Name: "after", OwnerId: "owner"}, ConnectionState: models.ConnectionStateOffline}, func(old model.DeviceWithConnectionState, _ model.DeviceWithConnectionState, _ model.SyncAudit[model.DeviceWithConnectionState]) error {
 			syncedOld = old
 			return nil
 		})
@@ -276,7 +278,7 @@ func TestMongo_SetHub_ConnectionState(t *testing.T) {
 	timeout, timeoutCancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer timeoutCancel()
 
-	noSync := func(model.HubWithConnectionState) error { return nil }
+	noSync := func(model.HubWithConnectionState, model.SyncAudit[model.HubWithConnectionState]) error { return nil }
 
 	countHubs := func(t *testing.T, id string) int64 {
 		t.Helper()
@@ -348,7 +350,7 @@ func TestMongo_SetHub_ConnectionState(t *testing.T) {
 			}
 		})
 		var synced model.HubWithConnectionState
-		err := m.SetHub(timeout, model.HubWithConnectionState{Hub: models.Hub{Id: "race", Name: "after", OwnerId: "owner"}, ConnectionState: models.ConnectionStateOnline}, func(hub model.HubWithConnectionState) error {
+		err := m.SetHub(timeout, model.HubWithConnectionState{Hub: models.Hub{Id: "race", Name: "after", OwnerId: "owner"}, ConnectionState: models.ConnectionStateOnline}, func(hub model.HubWithConnectionState, _ model.SyncAudit[model.HubWithConnectionState]) error {
 			synced = hub
 			return nil
 		})

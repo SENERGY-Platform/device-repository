@@ -124,7 +124,7 @@ func TestPermSync(t *testing.T) {
 					DeviceTypeId: "dt1",
 					OwnerId:      "u1",
 				},
-			}, func(old model.DeviceWithConnectionState, new model.DeviceWithConnectionState) error {
+			}, func(old model.DeviceWithConnectionState, new model.DeviceWithConnectionState, _ model.SyncAudit[model.DeviceWithConnectionState]) error {
 				_, err, _ := permClient.SetPermission(client.InternalAdminToken, config.DeviceTopic, new.Id, getPermission(new.OwnerId))
 				return err
 			})
@@ -140,7 +140,7 @@ func TestPermSync(t *testing.T) {
 					DeviceTypeId: "dt1",
 					OwnerId:      "u1",
 				},
-			}, func(old model.DeviceWithConnectionState, n model.DeviceWithConnectionState) error {
+			}, func(old model.DeviceWithConnectionState, n model.DeviceWithConnectionState, _ model.SyncAudit[model.DeviceWithConnectionState]) error {
 				_, err, _ := permClient.SetPermission(client.InternalAdminToken, config.DeviceTopic, n.Id, getPermission(n.OwnerId))
 				return err
 			})
@@ -156,7 +156,7 @@ func TestPermSync(t *testing.T) {
 					DeviceTypeId: "dt1",
 					OwnerId:      "u1",
 				},
-			}, func(old model.DeviceWithConnectionState, n model.DeviceWithConnectionState) error {
+			}, func(old model.DeviceWithConnectionState, n model.DeviceWithConnectionState, _ model.SyncAudit[model.DeviceWithConnectionState]) error {
 				_, err, _ := permClient.SetPermission(client.InternalAdminToken, config.DeviceTopic, n.Id, getPermission(n.OwnerId))
 				return err
 			})
@@ -171,7 +171,7 @@ func TestPermSync(t *testing.T) {
 					Name:    "h1",
 					OwnerId: "u1",
 				},
-			}, func(state model.HubWithConnectionState) error {
+			}, func(state model.HubWithConnectionState, _ model.SyncAudit[model.HubWithConnectionState]) error {
 				_, err, _ := permClient.SetPermission(client.InternalAdminToken, config.HubTopic, state.Id, getPermission(state.OwnerId))
 				return err
 			})
@@ -186,7 +186,7 @@ func TestPermSync(t *testing.T) {
 					Name:    "h2",
 					OwnerId: "u2",
 				},
-			}, func(state model.HubWithConnectionState) error {
+			}, func(state model.HubWithConnectionState, _ model.SyncAudit[model.HubWithConnectionState]) error {
 				_, err, _ := permClient.SetPermission(client.InternalAdminToken, config.HubTopic, state.Id, getPermission(state.OwnerId))
 				return err
 			})
@@ -200,7 +200,7 @@ func TestPermSync(t *testing.T) {
 					Name:    "h3",
 					OwnerId: "u2",
 				},
-			}, func(state model.HubWithConnectionState) error {
+			}, func(state model.HubWithConnectionState, _ model.SyncAudit[model.HubWithConnectionState]) error {
 				_, err, _ := permClient.SetPermission(client.InternalAdminToken, config.HubTopic, state.Id, getPermission(state.OwnerId))
 				return err
 			})
@@ -212,7 +212,7 @@ func TestPermSync(t *testing.T) {
 			err = db.SetDeviceGroup(ctx, models.DeviceGroup{
 				Id:   "dg1",
 				Name: "dg1",
-			}, func(dg models.DeviceGroup, user string) error {
+			}, func(dg models.DeviceGroup, user string, _ model.SyncAudit[models.DeviceGroup]) error {
 				_, err, _ := permClient.SetPermission(client.InternalAdminToken, config.DeviceGroupTopic, dg.Id, getPermission(user))
 				return err
 			}, "u1")
@@ -224,7 +224,7 @@ func TestPermSync(t *testing.T) {
 			err = db.SetDeviceGroup(ctx, models.DeviceGroup{
 				Id:   "dg2",
 				Name: "dg2",
-			}, func(dg models.DeviceGroup, user string) error {
+			}, func(dg models.DeviceGroup, user string, _ model.SyncAudit[models.DeviceGroup]) error {
 				_, err, _ := permClient.SetPermission(client.InternalAdminToken, config.DeviceGroupTopic, dg.Id, getPermission(user))
 				return err
 			}, "u1")
@@ -235,7 +235,7 @@ func TestPermSync(t *testing.T) {
 			err = db.SetDeviceGroup(ctx, models.DeviceGroup{
 				Id:   "dg3",
 				Name: "dg3",
-			}, func(dg models.DeviceGroup, user string) error {
+			}, func(dg models.DeviceGroup, user string, _ model.SyncAudit[models.DeviceGroup]) error {
 				_, err, _ := permClient.SetPermission(client.InternalAdminToken, config.DeviceGroupTopic, dg.Id, getPermission(user))
 				return err
 			}, "u1")
@@ -247,7 +247,7 @@ func TestPermSync(t *testing.T) {
 			err = db.SetLocation(ctx, models.Location{
 				Id:   "l1",
 				Name: "l1",
-			}, func(l models.Location, user string) error {
+			}, func(l models.Location, user string, _ model.SyncAudit[models.Location]) error {
 				_, err, _ := permClient.SetPermission(client.InternalAdminToken, config.LocationTopic, l.Id, getPermission(user))
 				return err
 			}, "u1")
@@ -258,7 +258,7 @@ func TestPermSync(t *testing.T) {
 			err = db.SetLocation(ctx, models.Location{
 				Id:   "l2",
 				Name: "l2",
-			}, func(l models.Location, user string) error {
+			}, func(l models.Location, user string, _ model.SyncAudit[models.Location]) error {
 				_, err, _ := permClient.SetPermission(client.InternalAdminToken, config.LocationTopic, l.Id, getPermission(user))
 				return err
 			}, "u1")
@@ -269,7 +269,7 @@ func TestPermSync(t *testing.T) {
 			err = db.SetLocation(ctx, models.Location{
 				Id:   "l3",
 				Name: "l3",
-			}, func(l models.Location, user string) error {
+			}, func(l models.Location, user string, _ model.SyncAudit[models.Location]) error {
 				_, err, _ := permClient.SetPermission(client.InternalAdminToken, config.LocationTopic, l.Id, getPermission(user))
 				return err
 			}, "u1")
@@ -284,7 +284,7 @@ func TestPermSync(t *testing.T) {
 					Owner: "u1",
 					Nodes: []models.Node{{Id: "1"}, {Id: "2"}},
 					Edges: []models.Edge{{Id: "1->2", FromNodeId: "1", ToNodeId: "2", Weight: 100}},
-				}, func(g models.Graph) error {
+				}, func(g models.Graph, _ model.SyncAudit[models.Graph]) error {
 					_, err, _ := permClient.SetPermission(client.InternalAdminToken, config.GraphTopic, g.Id, getPermission(g.Owner))
 					return err
 				})
@@ -324,27 +324,31 @@ func TestPermSync(t *testing.T) {
 		})
 
 		t.Run("remove some from db", func(t *testing.T) {
-			err = db.RemoveDevice(ctx, "d3", func(state model.DeviceWithConnectionState) error { return nil })
+			err = db.RemoveDevice(ctx, "d3", func(state model.DeviceWithConnectionState, _ model.SyncAudit[model.DeviceWithConnectionState]) error {
+				return nil
+			})
 			if err != nil {
 				t.Error(err)
 				return
 			}
-			err = db.RemoveHub(ctx, "h3", func(state model.HubWithConnectionState) error { return nil })
+			err = db.RemoveHub(ctx, "h3", func(state model.HubWithConnectionState, _ model.SyncAudit[model.HubWithConnectionState]) error {
+				return nil
+			})
 			if err != nil {
 				t.Error(err)
 				return
 			}
-			err = db.RemoveDeviceGroup(ctx, "dg3", func(state models.DeviceGroup) error { return nil })
+			err = db.RemoveDeviceGroup(ctx, "dg3", func(state models.DeviceGroup, _ model.SyncAudit[models.DeviceGroup]) error { return nil })
 			if err != nil {
 				t.Error(err)
 				return
 			}
-			err = db.RemoveLocation(ctx, "l3", func(state models.Location) error { return nil })
+			err = db.RemoveLocation(ctx, "l3", func(state models.Location, _ model.SyncAudit[models.Location]) error { return nil })
 			if err != nil {
 				t.Error(err)
 				return
 			}
-			err = db.RemoveGraph(ctx, "g3", func(g models.Graph) error { return nil })
+			err = db.RemoveGraph(ctx, "g3", func(g models.Graph, _ model.SyncAudit[models.Graph]) error { return nil })
 			if err != nil {
 				t.Error(err)
 				return

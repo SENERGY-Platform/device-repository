@@ -275,6 +275,7 @@ func (this *Controller) ExportLocations(ctx context.Context, token string, optio
 }
 
 func (this *Controller) Import(ctx context.Context, token string, importModel model.ImportExport, options model.ImportExportOptions) (err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	jwtToken, err := jwt.Parse(token)
 	if err != nil {
 		return err, http.StatusBadRequest
@@ -500,6 +501,7 @@ func (this *Controller) Import(ctx context.Context, token string, importModel mo
 }
 
 func (this *Controller) ImportFrom(ctx context.Context, token string, includeOwnedInformation bool, options model.ImportFromOptions) (err error, code int) {
+	ctx = this.withAudit(ctx, token)
 	jwtToken, err := jwt.Parse(token)
 	if err != nil {
 		return err, http.StatusBadRequest

@@ -31,17 +31,21 @@ type AspectCommand struct {
 	Id      string        `json:"id"`
 	Aspect  models.Aspect `json:"aspect"`
 
+	// Audit says who triggered the change and when. Previous is the state before the change, it is empty for new resources.
+	Audit    *models.AuditInfo `json:"audit,omitempty"`
+	Previous *models.Aspect    `json:"previous,omitempty"`
+
 	//field has been removed but can still exist as value in kafka
 	//StrictWaitBeforeDone bool          `json:"strict_wait_before_done"`
 }
 
-func (this *Publisher) PublishAspect(aspect models.Aspect) (err error) {
-	cmd := AspectCommand{Command: "PUT", Id: aspect.Id, Aspect: aspect}
+func (this *Publisher) PublishAspect(aspect models.Aspect, audit *models.AuditInfo, previous *models.Aspect) (err error) {
+	cmd := AspectCommand{Command: "PUT", Id: aspect.Id, Aspect: aspect, Audit: audit, Previous: previous}
 	return this.PublishAspectCommand(cmd)
 }
 
-func (this *Publisher) PublishAspectDelete(id string) error {
-	cmd := AspectCommand{Command: "DELETE", Id: id}
+func (this *Publisher) PublishAspectDelete(old models.Aspect, audit *models.AuditInfo) error {
+	cmd := AspectCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old}
 	return this.PublishAspectCommand(cmd)
 }
 
@@ -67,10 +71,10 @@ func (this *Publisher) PublishAspectCommand(cmd AspectCommand) error {
 }
 
 // PublishAspectDeletes publishes the same messages as PublishAspectDelete would for each element, but with a single write.
-func (this *Publisher) PublishAspectDeletes(ids []string) error {
-	cmds := make([]AspectCommand, 0, len(ids))
-	for _, id := range ids {
-		cmds = append(cmds, AspectCommand{Command: "DELETE", Id: id})
+func (this *Publisher) PublishAspectDeletes(olds []models.Aspect, audit *models.AuditInfo) error {
+	cmds := make([]AspectCommand, 0, len(olds))
+	for _, old := range olds {
+		cmds = append(cmds, AspectCommand{Command: "DELETE", Id: old.Id, Audit: audit, Previous: &old})
 	}
 	return writeCommands(this.config.GetLogger(), this.aspects, "aspect", cmds, func(cmd AspectCommand) string { return cmd.Id })
 }

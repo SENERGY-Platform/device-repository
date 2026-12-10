@@ -334,7 +334,7 @@ func TestContentVariableAspectIds(t *testing.T) {
 			FunctionId: measuringFunction,
 			AspectId:   waterAspect,
 		})
-		err = db.SetDeviceType(context.Background(), legacy, func(models.DeviceType) error { return nil })
+		err = db.SetDeviceType(context.Background(), legacy, func(models.DeviceType, model.SyncAudit[models.DeviceType]) error { return nil })
 		if err != nil {
 			t.Error(err)
 			return
