@@ -329,7 +329,9 @@ func TestThings(t *testing.T) {
 				{Id: "3->4", FromNodeId: "3", ToNodeId: "4", Weight: 100},
 			},
 		})
-		expectCode(t, err, code, http.StatusOK)
+		if err != nil || code != http.StatusOK {
+			t.Fatalf("expected success, got code %v: %v", code, err)
+		}
 		read, err, _ := c.ReadGraph(bg, userjwt, linked.Id)
 		if err != nil {
 			t.Fatal(err)
@@ -362,7 +364,9 @@ func TestThings(t *testing.T) {
 
 	t.Run("linking a device of the graph is accepted and written", func(t *testing.T) {
 		linked, err, code := c.AddThingDeviceLink(bg, userjwt, thing.Id, client.ThingDeviceLinkCreate{DeviceId: deviceIds[1]})
-		expectCode(t, err, code, http.StatusOK)
+		if err != nil || code != http.StatusOK {
+			t.Fatalf("expected success, got code %v: %v", code, err)
+		}
 		found := false
 		for _, l := range linked.DeviceLinks {
 			if l.DeviceId == deviceIds[1] && l.Until == nil {
