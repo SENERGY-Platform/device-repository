@@ -477,23 +477,65 @@ func TestThingGraphRule(t *testing.T) {
 		_, err, code := ctrl.SetGraph(ctx, graphTestUserJwt, thingTestGraph("urn:infai:ses:thing:unknown"))
 		expectCode(t, err, code, http.StatusBadRequest)
 	})
-	t.Run("linked open device", func(t *testing.T) {
-		_, err, code := ctrl.SetGraph(ctx, graphTestUserJwt, thingTestGraph(thing.Id, "d-open"))
-		expectCode(t, err, code, http.StatusBadRequest)
+	t.Run("linked open device is accepted and written", func(t *testing.T) {
+		graph, err, code := ctrl.SetGraph(ctx, graphTestUserJwt, thingTestGraph(thing.Id, "d-open"))
+		expectCode(t, err, code, http.StatusOK)
+		read, err, code := ctrl.ReadGraph(ctx, graphTestUserJwt, graph.Id)
+		expectCode(t, err, code, http.StatusOK)
+		if !thingTestGraphHasNode(read, thing.Id, "d-open") {
+			t.Errorf("graph does not hold thing and device: %#v", read.Nodes)
+		}
 	})
-	t.Run("linked ended device", func(t *testing.T) {
-		_, err, code := ctrl.SetGraph(ctx, graphTestUserJwt, thingTestGraph(thing.Id, "d-ended"))
-		expectCode(t, err, code, http.StatusBadRequest)
+	t.Run("linked ended device is accepted and written", func(t *testing.T) {
+		graph, err, code := ctrl.SetGraph(ctx, graphTestUserJwt, thingTestGraph(thing.Id, "d-ended"))
+		expectCode(t, err, code, http.StatusOK)
+		read, err, code := ctrl.ReadGraph(ctx, graphTestUserJwt, graph.Id)
+		expectCode(t, err, code, http.StatusOK)
+		if !thingTestGraphHasNode(read, thing.Id, "d-ended") {
+			t.Errorf("graph does not hold thing and device: %#v", read.Nodes)
+		}
 	})
 	t.Run("unlinked device", func(t *testing.T) {
 		_, err, code := ctrl.SetGraph(ctx, graphTestUserJwt, thingTestGraph(thing.Id, "d-free"))
 		expectCode(t, err, code, http.StatusOK)
 	})
-	t.Run("link to device already in graph with thing", func(t *testing.T) {
+	t.Run("link to device already in graph with thing is accepted and written", func(t *testing.T) {
 		//the graph of the previous subtest contains thing and d-free
-		_, err, code := ctrl.AddThingDeviceLink(ctx, graphTestUserJwt, thing.Id, model.ThingDeviceLinkCreate{DeviceId: "d-free", From: thingTestTime(3)})
-		expectCode(t, err, code, http.StatusBadRequest)
+		linked, err, code := ctrl.AddThingDeviceLink(ctx, graphTestUserJwt, thing.Id, model.ThingDeviceLinkCreate{DeviceId: "d-free", From: thingTestTime(3)})
+		expectCode(t, err, code, http.StatusOK)
+		if !thingTestHasOpenLink(linked, "d-free") {
+			t.Errorf("link to d-free not stored: %#v", linked.DeviceLinks)
+		}
+		read, err, code := ctrl.ReadThing(ctx, graphTestUserJwt, thing.Id)
+		expectCode(t, err, code, http.StatusOK)
+		if !thingTestHasOpenLink(read, "d-free") {
+			t.Errorf("link to d-free not read back: %#v", read.DeviceLinks)
+		}
 	})
+}
+
+// thingTestGraphHasNode reports whether the graph holds a thing node of thingId and a device node of deviceId.
+func thingTestGraphHasNode(graph models.Graph, thingId string, deviceId string) bool {
+	thingFound, deviceFound := false, false
+	for _, node := range graph.Nodes {
+		if node.ResourceType == models.GraphResourceTypeThing && node.ResourceId == thingId {
+			thingFound = true
+		}
+		if node.ResourceType == models.GraphResourceTypeDevice && node.ResourceId == deviceId {
+			deviceFound = true
+		}
+	}
+	return thingFound && deviceFound
+}
+
+// thingTestHasOpenLink reports whether the thing has a link to deviceId without an end.
+func thingTestHasOpenLink(thing models.Thing, deviceId string) bool {
+	for _, link := range thing.DeviceLinks {
+		if link.DeviceId == deviceId && link.Until == nil {
+			return true
+		}
+	}
+	return false
 }
 
 func TestThingDeleteRemovesGraphNode(t *testing.T) {

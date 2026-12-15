@@ -38,19 +38,20 @@ deduplicate before sending.
 
 ## Thing nodes
 
-Since v3.10.0 a node can reference a thing (`resource_type: "thing"`). Three
-rules apply, all answered with 400:
+Since v3.10.0 a node can reference a thing (`resource_type: "thing"`). Two
+rules apply, both answered with 400:
 
 - **A thing may not be the end node**, the single node without an outgoing edge,
   just as a device may not. A thing as a leaf below a room or a meter is fine.
 - **The thing must exist.** `SetGraph` loads every thing of the graph; device
   nodes, in contrast, are still not checked for existence.
-- **A device that is or was linked to a thing may not be in the same graph as
-  that thing at the same time**: the validity of the thing node, of the device
-  node and the period of the link must not overlap, ended links included. For a
-  graph without validities that means: never both. The rule is checked on
-  `PUT /graphs` and again when a link is created, so neither order of writing
-  gets around it.
+
+A device that is or was linked to a thing may be in the same graph as that
+thing, at the same time. The repository does not refuse this, for graphs with or
+without validities. A reader of such a graph must not count the linked device's
+consumption a second time on top of the thing: figures takes the measurement of
+the device node for the linked periods, see
+[things-and-device-links.md](things-and-device-links.md).
 
 ## Elements have a validity
 

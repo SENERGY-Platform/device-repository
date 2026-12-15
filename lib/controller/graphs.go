@@ -561,29 +561,21 @@ func (this *Controller) checkOwnerChange(ctx context.Context, token string, jwtT
 	return nil, http.StatusOK
 }
 
-// checkGraphThingRule rejects graphs that contain a thing and a device that is (or was) linked to this thing
-// at the same time: the validity of the thing node, the validity of the device node and the period of a link between
-// them must have no instant in common. Nodes and links without bounds are valid always, so there any link is rejected.
-// That lets a device node be replaced by a thing node: the device node ends where the thing node starts.
-// The things of the nodes must exist, whatever the validity of the node. Links are evaluated here and not by a
-// database filter, so the result is the same for mongo and testdb.
+// checkGraphThingRule rejects graphs that reference a thing which does not exist, whatever the validity of the node.
+// A thing and a device linked to it may be in one graph at the same time; readers of the graph count the linked
+// device once, see docs/things-and-device-links.md.
 func (this *Controller) checkGraphThingRule(ctx context.Context, graph models.Graph) (err error, code int) {
 	ctx, _ = getTimeoutContext(ctx)
 	for _, node := range graph.Nodes {
 		if node.ResourceType != models.GraphResourceTypeThing {
 			continue
 		}
-		thing, exists, err := this.db.GetThing(ctx, node.ResourceId)
+		_, exists, err := this.db.GetThing(ctx, node.ResourceId)
 		if err != nil {
 			return err, http.StatusInternalServerError
 		}
 		if !exists {
 			return fmt.Errorf("graph node %v references unknown thing %v", node.Id, node.ResourceId), http.StatusBadRequest
-		}
-		for _, link := range thing.DeviceLinks {
-			if graphNodesCoexist(graph, thing.Id, link) {
-				return fmt.Errorf("graph contains thing %v and device %v, which is linked to this thing", thing.Id, link.DeviceId), http.StatusBadRequest
-			}
 		}
 	}
 	return nil, http.StatusOK

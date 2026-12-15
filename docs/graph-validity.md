@@ -186,11 +186,12 @@ the two calls are separate writes.
 
 ## Things and devices
 
-`checkGraphThingRule` and the check at link creation compare validities, see
-[things-and-device-links.md](things-and-device-links.md): a thing node and a device
-that the thing links to may be in one graph only if the thing node, the device node
-and the link have no instant in common. A device node is replaced by a meter thing
-from a date by ending the device node and starting the thing node on that date.
+The graph write (`checkGraphThingRule`) only checks that a thing node references an
+existing thing; it does not compare the validity of a thing node with the validity
+of a device node. A thing node and a device that the thing links to may be in one
+graph at the same time, see [things-and-device-links.md](things-and-device-links.md).
+A device node can still be replaced by a meter thing from a date by ending the device
+node and starting the thing node on that date.
 
 **Deleting a device or a thing** removes its node and reroutes its edges
 (`Graph.DeleteNode`) on the graph as it is now. A graph without validities is

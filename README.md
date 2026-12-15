@@ -73,9 +73,9 @@ instance:
   at an instant as a change or a correction, and a write never drops a version
   that is not valid at that instant; moving and ending a node are single calls
 - [Things and device links](docs/things-and-device-links.md) — why links have
-  their own endpoints, how periods are cut, and why a graph may not hold a thing
-  together with a device linked to it at the same time; a link is swapped
-  (ended and restarted) in one write
+  their own endpoints, how periods are cut, and why a graph may hold a thing
+  together with a device linked to it, and what readers must not count twice; a
+  link is swapped (ended and restarted) in one write
 - [asyncapi.json is only half generated](docs/asyncapi-is-half-generated.md) —
   the generator lives in its own module, emits an older spec version, and the
   committed file is a hand-made conversion

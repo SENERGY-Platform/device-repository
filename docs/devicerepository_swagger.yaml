@@ -8047,10 +8047,9 @@ paths:
         the start of the ended link; until_values sets the readings at removal of
         the ended link, readings and factor are those of the new link (only for things
         of kind meter, same units as at link creation); the new link follows the rules
-        of link creation (periods of one device may not overlap, not even across things,
-        and the thing and the device may not be in one graph at the same time); needs
-        write on the thing and read on the device; the graph is not touched, see POST
-        /graphs/{id}/nodes/{node_id}/move and /end'
+        of link creation (periods of one device may not overlap, not even across things);
+        needs write on the thing and read on the device; the graph is not touched,
+        see POST /graphs/{id}/nodes/{node_id}/move and /end'
       parameters:
       - description: Thing Id
         in: path

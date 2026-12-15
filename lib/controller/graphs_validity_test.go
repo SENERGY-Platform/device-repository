@@ -324,18 +324,23 @@ func TestGraphThingRuleIsTimeAware(t *testing.T) {
 		graph models.Graph
 		code  int
 	}{
-		{"both unbounded, as before", build("", "", "", ""), http.StatusBadRequest},
+		{"both unbounded", build("", "", "", ""), http.StatusOK},
 		{"the device node ends where the thing node starts, inside the link", build("", "2020-09-01T00:00:00Z", "2020-09-01T00:00:00Z", ""), http.StatusOK},
-		{"the device node ends a day after the thing node starts", build("", "2020-09-02T00:00:00Z", "2020-09-01T00:00:00Z", ""), http.StatusBadRequest},
+		{"the device node ends a day after the thing node starts", build("", "2020-09-02T00:00:00Z", "2020-09-01T00:00:00Z", ""), http.StatusOK},
 		{"the thing node ends where the device node starts", build("2020-09-01T00:00:00Z", "", "", "2020-09-01T00:00:00Z"), http.StatusOK},
 		{"they overlap before the link starts", build("", "2020-05-01T00:00:00Z", "2020-04-01T00:00:00Z", "2020-05-01T00:00:00Z"), http.StatusOK},
-		{"they overlap during the link", build("", "2020-07-01T00:00:00Z", "2020-06-15T00:00:00Z", ""), http.StatusBadRequest},
-		{"the thing node starts in the far future: unbounded device node meets the open link", build("", "", gFarFuture, ""), http.StatusBadRequest},
+		{"they overlap during the link", build("", "2020-07-01T00:00:00Z", "2020-06-15T00:00:00Z", ""), http.StatusOK},
+		{"the thing node starts in the far future: unbounded device node meets the open link", build("", "", gFarFuture, ""), http.StatusOK},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			_, err, code := ctrl.SetGraph(ctx, graphTestUserJwt, test.graph)
+			graph, err, code := ctrl.SetGraph(ctx, graphTestUserJwt, test.graph)
 			expectCode(t, err, code, test.code)
+			stored, err, code := ctrl.ReadGraphVersions(ctx, graphTestUserJwt, graph.Id)
+			expectCode(t, err, code, http.StatusOK)
+			if len(stored.Nodes) != len(test.graph.Nodes) {
+				t.Errorf("graph not written as sent: %#v", stored.Nodes)
+			}
 		})
 	}
 
@@ -370,7 +375,7 @@ func TestGraphThingRuleIsTimeAware(t *testing.T) {
 		expectCode(t, err, code, http.StatusOK)
 	})
 
-	t.Run("a link is refused where the graph holds both at once", func(t *testing.T) {
+	t.Run("a link is accepted where the graph holds both at once, and written", func(t *testing.T) {
 		thingTestDevice(t, ctrl, permClient, "dev4", "")
 		g := build("", "", "", "")
 		g.Nodes[1].ResourceId = "dev4"
@@ -380,11 +385,14 @@ func TestGraphThingRuleIsTimeAware(t *testing.T) {
 		g.Edges[1].ValidFrom = gTime("2020-09-01T00:00:00Z")
 		_, err, code := ctrl.SetGraph(ctx, graphTestUserJwt, g)
 		expectCode(t, err, code, http.StatusOK) // no link yet
-		// a link that holds before the overlap of the nodes is fine, one that reaches into it is not
-		_, err, code = ctrl.AddThingDeviceLink(ctx, graphTestUserJwt, thing.Id, model.ThingDeviceLinkCreate{DeviceId: "dev4", From: gTime("2020-01-01T00:00:00Z"), Until: gTime("2020-09-01T00:00:00Z")})
-		expectCode(t, err, code, http.StatusOK)
+		// the graph holds thing and dev4 during [2020-09-01, 2020-09-15): the link reaches into that period and is accepted
 		_, err, code = ctrl.AddThingDeviceLink(ctx, graphTestUserJwt, thing.Id, model.ThingDeviceLinkCreate{DeviceId: "dev4", From: gTime("2020-09-10T00:00:00Z")})
-		expectCode(t, err, code, http.StatusBadRequest)
+		expectCode(t, err, code, http.StatusOK)
+		read, err, code := ctrl.ReadThing(ctx, graphTestUserJwt, thing.Id)
+		expectCode(t, err, code, http.StatusOK)
+		if !thingTestHasOpenLink(read, "dev4") {
+			t.Errorf("link to dev4 not stored: %#v", read.DeviceLinks)
+		}
 	})
 }
 

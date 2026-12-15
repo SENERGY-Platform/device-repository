@@ -313,9 +313,9 @@ func TestThings(t *testing.T) {
 		}
 	})
 
-	t.Run("graph with thing and linked device is rejected", func(t *testing.T) {
+	t.Run("graph with thing and linked device is accepted and written", func(t *testing.T) {
 		//an ended link counts as well
-		_, err, code := c.SetGraph(bg, userjwt, models.Graph{
+		linked, err, code := c.SetGraph(bg, userjwt, models.Graph{
 			Nodes: []models.Node{
 				{Id: "1"},
 				{Id: "2", ResourceType: models.GraphResourceTypeThing, ResourceId: thing.Id},
@@ -329,7 +329,14 @@ func TestThings(t *testing.T) {
 				{Id: "3->4", FromNodeId: "3", ToNodeId: "4", Weight: 100},
 			},
 		})
-		expectCode(t, err, code, http.StatusBadRequest)
+		expectCode(t, err, code, http.StatusOK)
+		read, err, _ := c.ReadGraph(bg, userjwt, linked.Id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(read.Nodes) != 4 {
+			t.Fatalf("graph not written as sent: %#v", read.Nodes)
+		}
 	})
 
 	var graph models.Graph
@@ -353,9 +360,18 @@ func TestThings(t *testing.T) {
 		}
 	})
 
-	t.Run("linking a device of the graph is rejected", func(t *testing.T) {
-		_, err, code := c.AddThingDeviceLink(bg, userjwt, thing.Id, client.ThingDeviceLinkCreate{DeviceId: deviceIds[1]})
-		expectCode(t, err, code, http.StatusBadRequest)
+	t.Run("linking a device of the graph is accepted and written", func(t *testing.T) {
+		linked, err, code := c.AddThingDeviceLink(bg, userjwt, thing.Id, client.ThingDeviceLinkCreate{DeviceId: deviceIds[1]})
+		expectCode(t, err, code, http.StatusOK)
+		found := false
+		for _, l := range linked.DeviceLinks {
+			if l.DeviceId == deviceIds[1] && l.Until == nil {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("link to device not stored: %#v", linked.DeviceLinks)
+		}
 	})
 
 	t.Run("delete thing removes it from graphs", func(t *testing.T) {

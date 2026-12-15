@@ -42,17 +42,16 @@ mongo would answer the same request differently. Ending a link that starts now
 or in the future without an `until` sets `until = from + 1ms`; the same rule
 applies when a device is deleted and its open links are ended.
 
-**A graph may not hold a thing together with a device linked to it at the same
-time.** The validity of the thing node, the validity of the device node and the
-period of the link must have no instant in common; a node or a link without
-bounds is valid always, so for graphs and links without validities the rule is
-the old one: any link, ended ones included, forbids both in one graph. The
-device's values stand for the thing during the link, so both nodes live during
-that period count it twice. Because the validities are compared, a device node can
-be replaced by a thing node from a date on: the device node ends where the thing
-node starts (see [graph-validity.md](graph-validity.md)). The rule is checked from
-both sides, `PUT /graphs` and link creation, each against the other's
-validities.
+**A graph may hold a thing together with a device linked to it at the same time.**
+The repository does not refuse this, for graphs and links with or without
+validities, and it does not compare the validities of the two nodes. Readers of
+such a graph must not count the device twice: the device's values stand for the
+thing during the link, so a reader that sums both nodes counts that consumption
+twice. figures takes the measurement of the device node for the linked periods and
+counts the thing there as neither measured nor estimated; the thing counts only
+outside them. A device node can still be replaced by a thing node from a date on by
+ending the device node where the thing node starts (see
+[graph-validity.md](graph-validity.md)), but it is no longer required.
 
 **A thing may not be a graph's end node**, the same rule as for devices: the end
 node is the aggregate on top, not a single consumer.
@@ -88,9 +87,9 @@ the thing, so a refusal of either half leaves the thing as it was. `device_id` i
 a changed factor, another one for a replaced device or meter. `at` defaults to now, may lie in the past, and must be
 after the start of the ended link (400 naming both instants); the link must be open. The new link follows the rules of
 creation, checked against the thing as it will be: a link of that device from `at` on, on any thing, is an overlap
-(400), the same device is not blocked by the link that ends, and a graph holding the thing and the device then is
-refused. `readings` may not carry an `until_value`. Needs write on the thing and read on the device. Graphs are not
-touched. The device lookup the Web-UI needs to find the open link of a device is `GET /things?device_ids=<id>`: it lists
+(400), and the same device is not blocked by the link that ends. A graph holding the thing and the device is not
+refused, see above. `readings` may not carry an `until_value`. Needs write on the thing and read on the device. Graphs
+are not touched. The device lookup the Web-UI needs to find the open link of a device is `GET /things?device_ids=<id>`: it lists
 things with an open or ended link to the device, the link is the one of the answer with the device and no `until`.
 
 ## Limits

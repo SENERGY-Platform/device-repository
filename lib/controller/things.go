@@ -408,10 +408,6 @@ func (this *Controller) AddThingDeviceLink(ctx context.Context, token string, th
 		if err != nil {
 			return thing, false, err, code
 		}
-		err, code = this.checkThingDeviceLinkGraphRule(ctx, thing.Id, link)
-		if err != nil {
-			return thing, false, err, code
-		}
 		thing.DeviceLinks = append(slices.Clone(thing.DeviceLinks), link)
 		err = thing.Valid()
 		if err != nil {
@@ -445,49 +441,6 @@ func (this *Controller) checkThingDeviceLinkOverlap(ctx context.Context, thing m
 		}
 	}
 	return nil, http.StatusOK
-}
-
-// checkThingDeviceLinkGraphRule rejects a link if a graph contains the thing and the device at the same time
-// while the link holds: the validities of the thing node, of the device node and the period of the link must have no
-// instant in common. Nodes without validity are valid always, so for them any link is rejected.
-// Graph nodes are evaluated here, the database filter only narrows the graphs down.
-// ListGraphs is called with Limit 0: mongo returns all matches, testdb ignores the options and returns all graphs.
-func (this *Controller) checkThingDeviceLinkGraphRule(ctx context.Context, thingId string, link models.ThingDeviceLink) (err error, code int) {
-	graphs, _, err := this.db.ListGraphs(ctx, model.GraphListOptions{ThingIds: []string{thingId}})
-	if err != nil {
-		return err, http.StatusInternalServerError
-	}
-	for _, graph := range graphs {
-		if graphNodesCoexist(graph, thingId, link) {
-			//no graph id in the message: the graph may belong to someone else
-			return fmt.Errorf("a graph contains thing %v and device %v", thingId, link.DeviceId), http.StatusBadRequest
-		}
-	}
-	return nil, http.StatusOK
-}
-
-// graphNodesCoexist reports whether the graph has a node of the thing and a node of the linked device that are valid
-// at the same time during the link.
-func graphNodesCoexist(graph models.Graph, thingId string, link models.ThingDeviceLink) bool {
-	linkRange := [2]*time.Time{&link.From, link.Until}
-	for _, thingNode := range graph.Nodes {
-		if thingNode.ResourceType != models.GraphResourceTypeThing || thingNode.ResourceId != thingId {
-			continue
-		}
-		for _, deviceNode := range graph.Nodes {
-			if deviceNode.ResourceType != models.GraphResourceTypeDevice || deviceNode.ResourceId != link.DeviceId {
-				continue
-			}
-			if models.ValidityIntersects(
-				[2]*time.Time{thingNode.ValidFrom, thingNode.ValidUntil},
-				[2]*time.Time{deviceNode.ValidFrom, deviceNode.ValidUntil},
-				linkRange,
-			) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func (this *Controller) EndThingDeviceLink(ctx context.Context, token string, thingId string, linkId string, end model.ThingDeviceLinkEnd) (result models.Thing, err error, code int) {
@@ -673,10 +626,6 @@ func (this *Controller) SwapThingDeviceLink(ctx context.Context, token string, t
 		}
 		thing.DeviceLinks[index] = ended
 		err, code := this.checkThingDeviceLinkOverlap(ctx, thing, link)
-		if err != nil {
-			return thing, false, err, code
-		}
-		err, code = this.checkThingDeviceLinkGraphRule(ctx, thing.Id, link)
 		if err != nil {
 			return thing, false, err, code
 		}

@@ -165,15 +165,23 @@ func TestSwapThingDeviceLink(t *testing.T) {
 		expectCode(t, err, code, http.StatusNotFound)
 	})
 
-	t.Run("a graph with the thing and the new device is refused, and nothing is written", func(t *testing.T) {
+	t.Run("a graph with the thing and the new device accepts the swap, and the swap is written", func(t *testing.T) {
 		setup(t)
 		meter, link := newMeter(t, "graph rule", "d1")
-		_, err, code := ctrl.SetGraph(ctx, graphTestUserJwt, thingTestGraph(meter.Id, "d3"))
+		graph, err, code := ctrl.SetGraph(ctx, graphTestUserJwt, thingTestGraph(meter.Id, "d3"))
 		expectCode(t, err, code, http.StatusOK)
-		_, err, code = ctrl.SwapThingDeviceLink(ctx, graphTestUserJwt, meter.Id, link.Id, model.ThingDeviceLinkSwap{At: thingTestTime(5), DeviceId: "d3"})
-		expectCode(t, err, code, http.StatusBadRequest)
-		if after := stored(t, meter.Id); len(after.DeviceLinks) != 1 || after.DeviceLinks[0].Until != nil {
+		swapped, err, code := ctrl.SwapThingDeviceLink(ctx, graphTestUserJwt, meter.Id, link.Id, model.ThingDeviceLinkSwap{At: thingTestTime(5), DeviceId: "d3"})
+		expectCode(t, err, code, http.StatusOK)
+		if !thingTestHasOpenLink(swapped, "d3") {
+			t.Errorf("swap result without open link to d3: %#v", swapped.DeviceLinks)
+		}
+		if after := stored(t, meter.Id); !thingTestHasOpenLink(after, "d3") || len(after.DeviceLinks) != 2 {
 			t.Errorf("%#v", after.DeviceLinks)
+		}
+		read, err, code := ctrl.ReadGraph(ctx, graphTestUserJwt, graph.Id)
+		expectCode(t, err, code, http.StatusOK)
+		if !thingTestGraphHasNode(read, meter.Id, "d3") {
+			t.Errorf("graph does not hold thing and device: %#v", read.Nodes)
 		}
 	})
 
