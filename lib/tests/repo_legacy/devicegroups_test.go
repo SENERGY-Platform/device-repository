@@ -18,7 +18,9 @@ package repo_legacy
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"io/ioutil"
 	"log"
@@ -61,6 +63,19 @@ func TestListDeviceGroups(t *testing.T) {
 		if err != nil {
 			t.Error(err)
 			return
+		}
+	}
+
+	//the list omits devices without execute right (SNRGY-3938), the devices of the examples are not created by this test
+	pclient := permclient.New(conf.PermissionsV2Url)
+	for _, dg := range resources.DeviceGroupExamples {
+		for _, deviceId := range dg.DeviceIds {
+			rights := model.ResourceRights{UserRights: map[string]model.Right{Userid: {Read: true, Write: true, Execute: true, Administrate: true}}}
+			_, err, _ = pclient.SetPermission(permclient.InternalAdminToken, conf.DeviceTopic, deviceId, rights.ToPermV2Permissions())
+			if err != nil {
+				t.Error(err)
+				return
+			}
 		}
 	}
 
@@ -902,6 +917,207 @@ func testDeviceGroupsDeviceFilter(ctrl *controller.Controller, group models.Devi
 			return
 		}
 	}
+}
+
+// TestDeviceGroupsListFiltersDevicesByExecuteRight checks, that the list returns the same device_ids as the single read.
+// ref SNRGY-3938
+func TestDeviceGroupsListFiltersDevicesByExecuteRight(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	conf, err := configuration.Load("../../../config.json")
+	if err != nil {
+		t.Error(err)
+		return
+	}
+
+	conf.DeviceGroupTopic = "device-group"
+	conf.DeviceTopic = "devices"
+	conf.InitPermissionsTopics = true
+
+	db := testdb.NewTestDB(conf)
+	pclient, err := permclient.NewTestClient(ctx)
+	if err != nil {
+		t.Error(err)
+		return
+	}
+
+	ctrl, err := controller.New(conf, db, testenv.VoidProducerMock{}, pclient)
+	if err != nil {
+		t.Error(err)
+		return
+	}
+
+	setPermissions := func(topic string, id string, rights model.ResourceRights) error {
+		_, err, _ := pclient.SetPermission(permclient.InternalAdminToken, topic, id, rights.ToPermV2Permissions())
+		return err
+	}
+
+	const userB = "user-b"
+	userBjwt := unsignedUserToken(userB)
+	owner := model.Right{Read: true, Write: true, Execute: true, Administrate: true}
+	executor := model.Right{Read: true, Execute: true}
+
+	//user A owns the devices and the group and shares everything with user B
+	for _, id := range []string{"d1", "d2"} {
+		err = setPermissions(conf.DeviceTopic, id, model.ResourceRights{UserRights: map[string]model.Right{userid: owner, userB: executor}})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+	}
+	err = setPermissions(conf.DeviceGroupTopic, "dg", model.ResourceRights{UserRights: map[string]model.Right{userid: owner, userB: {Read: true}}})
+	if err != nil {
+		t.Error(err)
+		return
+	}
+	err = db.SetDeviceGroup(ctx, models.DeviceGroup{Id: "dg", Name: "name", DeviceIds: []string{"d1", "d2"}}, func(models.DeviceGroup, string, model.SyncAudit[models.DeviceGroup]) error { return nil }, userid)
+	if err != nil {
+		t.Error(err)
+		return
+	}
+
+	listDeviceIds := func(t *testing.T, token string) []string {
+		list, total, err, code := ctrl.ListDeviceGroups(ctx, token, model.DeviceGroupListOptions{})
+		if err != nil {
+			t.Error(err, code)
+			return nil
+		}
+		if total != 1 || len(list) != 1 {
+			t.Error(total, list)
+			return nil
+		}
+		return list[0].DeviceIds
+	}
+	readDeviceIds := func(t *testing.T, token string) []string {
+		group, err, code := ctrl.ReadDeviceGroup(ctx, "dg", token, false)
+		if err != nil {
+			t.Error(err, code)
+			return nil
+		}
+		return group.DeviceIds
+	}
+
+	t.Run("list and read return all devices while the execute right is shared", func(t *testing.T) {
+		expected := []string{"d1", "d2"}
+		if result := listDeviceIds(t, userBjwt); !reflect.DeepEqual(result, expected) {
+			t.Errorf("list: %#v != %#v", result, expected)
+		}
+		if result := readDeviceIds(t, userBjwt); !reflect.DeepEqual(result, expected) {
+			t.Errorf("read: %#v != %#v", result, expected)
+		}
+	})
+
+	err = setPermissions(conf.DeviceTopic, "d2", model.ResourceRights{UserRights: map[string]model.Right{userid: owner, userB: {Read: true}}})
+	if err != nil {
+		t.Error(err)
+		return
+	}
+
+	t.Run("list and read omit the device whose execute right was revoked", func(t *testing.T) {
+		expected := []string{"d1"}
+		if result := listDeviceIds(t, userBjwt); !reflect.DeepEqual(result, expected) {
+			t.Errorf("list: %#v != %#v", result, expected)
+		}
+		if result := readDeviceIds(t, userBjwt); !reflect.DeepEqual(result, expected) {
+			t.Errorf("read: %#v != %#v", result, expected)
+		}
+	})
+
+	t.Run("list keeps all devices for the owner", func(t *testing.T) {
+		expected := []string{"d1", "d2"}
+		if result := listDeviceIds(t, userjwt); !reflect.DeepEqual(result, expected) {
+			t.Errorf("list: %#v != %#v", result, expected)
+		}
+	})
+}
+
+// TestDeviceGroupsListFiltersDevicesAcrossPermissionChunks checks, that the rights of more devices than fit in one
+// permissions-v2 check are all applied. ref SNRGY-3938
+func TestDeviceGroupsListFiltersDevicesAcrossPermissionChunks(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	conf, err := configuration.Load("../../../config.json")
+	if err != nil {
+		t.Error(err)
+		return
+	}
+	conf.DeviceGroupTopic = "device-group"
+	conf.DeviceTopic = "devices"
+	conf.InitPermissionsTopics = true
+
+	db := testdb.NewTestDB(conf)
+	pclient, err := permclient.NewTestClient(ctx)
+	if err != nil {
+		t.Error(err)
+		return
+	}
+	ctrl, err := controller.New(conf, db, testenv.VoidProducerMock{}, pclient)
+	if err != nil {
+		t.Error(err)
+		return
+	}
+	setPermissions := func(topic string, id string, rights model.ResourceRights) error {
+		_, err, _ := pclient.SetPermission(permclient.InternalAdminToken, topic, id, rights.ToPermV2Permissions())
+		return err
+	}
+
+	const userB = "user-b"
+	owner := model.Right{Read: true, Write: true, Execute: true, Administrate: true}
+
+	//250 devices span three chunks; user B may execute every second one
+	deviceIds := []string{}
+	expected := []string{}
+	for i := range 250 {
+		id := fmt.Sprintf("d%03d", i)
+		deviceIds = append(deviceIds, id)
+		rights := model.ResourceRights{UserRights: map[string]model.Right{userid: owner, userB: {Read: true}}}
+		if i%2 == 0 {
+			rights.UserRights[userB] = model.Right{Read: true, Execute: true}
+			expected = append(expected, id)
+		}
+		if err = setPermissions(conf.DeviceTopic, id, rights); err != nil {
+			t.Error(err)
+			return
+		}
+	}
+	err = setPermissions(conf.DeviceGroupTopic, "dg", model.ResourceRights{UserRights: map[string]model.Right{userid: owner, userB: {Read: true}}})
+	if err != nil {
+		t.Error(err)
+		return
+	}
+	err = db.SetDeviceGroup(ctx, models.DeviceGroup{Id: "dg", Name: "name", DeviceIds: deviceIds}, func(models.DeviceGroup, string, model.SyncAudit[models.DeviceGroup]) error { return nil }, userid)
+	if err != nil {
+		t.Error(err)
+		return
+	}
+
+	list, _, err, code := ctrl.ListDeviceGroups(ctx, unsignedUserToken(userB), model.DeviceGroupListOptions{})
+	if err != nil {
+		t.Error(err, code)
+		return
+	}
+	if len(list) != 1 {
+		t.Error(list)
+		return
+	}
+	if !reflect.DeepEqual(list[0].DeviceIds, expected) {
+		t.Errorf("%v devices returned, %v expected", len(list[0].DeviceIds), len(expected))
+	}
+}
+
+// unsignedUserToken builds a jwt of a non admin user, which the service parses without validation
+func unsignedUserToken(user string) string {
+	encode := func(v interface{}) string {
+		b, _ := json.Marshal(v)
+		return base64.RawURLEncoding.EncodeToString(b)
+	}
+	claims := map[string]interface{}{
+		"sub":          user,
+		"realm_access": map[string][]string{"roles": {"user"}},
+	}
+	return "Bearer " + encode(map[string]string{"alg": "HS256", "typ": "JWT"}) + "." + encode(claims) + ".sig"
 }
 
 const devicegroup1id = "dg1id"

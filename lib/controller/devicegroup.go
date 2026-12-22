@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"runtime/debug"
 	"slices"
@@ -33,6 +34,9 @@ import (
 )
 
 const FilterDevicesOfGroupByAccess = true
+
+// checkPermissionsChunkSize limits the device ids per permissions-v2 check; 100 ids keep the URL below 8 KB
+const checkPermissionsChunkSize = 100
 
 func (this *Controller) ListDeviceGroups(ctx context.Context, token string, options model.DeviceGroupListOptions) (result []models.DeviceGroup, total int64, err error, errCode int) {
 	setFilterCriteriaAspectIds(options.Criteria)
@@ -91,6 +95,13 @@ func (this *Controller) ListDeviceGroups(ctx context.Context, token string, opti
 		}
 
 	}
+
+	if FilterDevicesOfGroupByAccess {
+		result, err, errCode = this.filterDevicesOfGroupsByAccess(ctx, token, result)
+		if err != nil {
+			return result, total, err, errCode
+		}
+	}
 	return result, total, nil, http.StatusOK
 }
 
@@ -131,21 +142,53 @@ func (this *Controller) ReadDeviceGroup(ctx context.Context, id string, token st
 }
 
 func (this *Controller) FilterDevicesOfGroupByAccess(ctx context.Context, token string, group models.DeviceGroup) (result models.DeviceGroup, err error, code int) {
-	if len(group.DeviceIds) == 0 {
-		return group, nil, http.StatusOK
-	}
-	access, err, _ := this.permissionsV2Client.CheckMultiplePermissionsContext(ctx, token, this.config.DeviceTopic, group.DeviceIds, client.Execute)
+	groups, err, code := this.filterDevicesOfGroupsByAccess(ctx, token, []models.DeviceGroup{group})
 	if err != nil {
-		return result, err, http.StatusInternalServerError
+		return result, err, code
+	}
+	return groups[0], nil, http.StatusOK
+}
+
+// filterDevicesOfGroupsByAccess removes the devices from the groups, on which the user has no execute right.
+// The rights of all devices of all groups are checked with a single request.
+// The given slice and its groups are not modified.
+func (this *Controller) filterDevicesOfGroupsByAccess(ctx context.Context, token string, groups []models.DeviceGroup) (result []models.DeviceGroup, err error, code int) {
+	seen := map[string]bool{}
+	deviceIds := []string{}
+	for _, group := range groups {
+		for _, id := range group.DeviceIds {
+			if !seen[id] {
+				seen[id] = true
+				deviceIds = append(deviceIds, id)
+			}
+		}
+	}
+	if len(deviceIds) == 0 {
+		return groups, nil, http.StatusOK
+	}
+	// the ids travel in the query of a GET request; a page of a list can hold thousands of them
+	access := map[string]bool{}
+	for chunk := range slices.Chunk(deviceIds, checkPermissionsChunkSize) {
+		chunkAccess, err, _ := this.permissionsV2Client.CheckMultiplePermissionsContext(ctx, token, this.config.DeviceTopic, chunk, client.Execute)
+		if err != nil {
+			return result, err, http.StatusInternalServerError
+		}
+		maps.Copy(access, chunkAccess)
 	}
 
-	result = group
-	result.DeviceIds = []string{}
-	for _, id := range group.DeviceIds {
-		if access[id] {
-			result.DeviceIds = append(result.DeviceIds, id)
-		} else {
-			this.config.GetLogger().Debug("filtered " + id + " from result, because user lost execution access to the device")
+	result = make([]models.DeviceGroup, len(groups))
+	for i, group := range groups {
+		result[i] = group
+		if len(group.DeviceIds) == 0 {
+			continue
+		}
+		result[i].DeviceIds = []string{}
+		for _, id := range group.DeviceIds {
+			if access[id] {
+				result[i].DeviceIds = append(result[i].DeviceIds, id)
+			} else {
+				this.config.GetLogger().Debug("filtered " + id + " from result, because user lost execution access to the device")
+			}
 		}
 	}
 	return result, nil, http.StatusOK
